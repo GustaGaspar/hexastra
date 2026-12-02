@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Hexastra</title>
+<style>
+  :root {
+    --fundo: #05060f; --painel: rgba(13, 17, 42, .76); --painel2: rgba(30, 37, 84, .55);
+    --linha: rgba(150, 170, 255, .18); --txt: #eef0ff; --txt2: #a4abd8;
+    --a: #ffa23a; --b: #5ad8ff; --cor: var(--a);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fundo); color: var(--txt);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; }
+  body[data-vez="1"] { --cor: var(--b); } body[data-vez="2"] { --cor: #4ff0a0; } body[data-vez="3"] { --cor: #ff6f9c; }
+  #cena { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  svg.ic, img.ic { width: 1em; height: 1em; display: block; }
+
+  .vidro { background: var(--painel); border: 1px solid var(--linha); border-radius: 16px;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 10px 40px rgba(0, 0, 0, .35); }
+
+  /* topo */
+  #topo { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: flex-start; justify-content: space-between;
+    padding: 14px 16px; pointer-events: none; z-index: 5; gap: 12px; }
+  #topo > * { pointer-events: auto; }
+  .marca { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .38em; font-size: 14px; padding: 9px 4px; text-shadow: 0 2px 12px #000; }
+  .marca svg { width: 20px; height: 20px; color: var(--a); }
+  #vez { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); text-align: center; pointer-events: none; width: max-content; max-width: 60vw; }
+  #vez .pilula { display: inline-flex; align-items: center; gap: 10px; padding: 8px 18px; border-radius: 999px; font-weight: 600; font-size: 15px;
+    transition: border-color .4s; border-color: color-mix(in srgb, var(--cor) 55%, transparent); }
+  #vez .ponto { width: 10px; height: 10px; border-radius: 50%; background: var(--cor); box-shadow: 0 0 12px var(--cor); transition: background .4s, box-shadow .4s; }
+  #vezDica { margin-top: 7px; font-size: 13px; color: var(--txt2); text-shadow: 0 1px 8px #000; min-height: 18px; transition: opacity .25s; }
+  .acoes { display: flex; gap: 6px; padding: 5px; border-radius: 14px; }
+  .acoes button { background: transparent; border: 0; padding: 7px 12px; border-radius: 10px; font-size: 13px; color: var(--txt2); transition: background .2s, color .2s, opacity .2s; white-space: nowrap; }
+  .acoes button:hover:not(:disabled) { background: var(--painel2); color: var(--txt); }
+  .acoes button:disabled { opacity: .35; cursor: default; }
+
+  /* reservas */
+  .mao { position: fixed; top: 50%; transform: translateY(-50%); width: 176px; padding: 12px; z-index: 4; display: flex; flex-direction: column; gap: 8px;
+    transition: opacity .5s, border-color .35s, box-shadow .35s; opacity: 0; pointer-events: none; }
+  body.em-jogo .mao { opacity: .62; pointer-events: auto; }
+  #vez { transition: opacity .5s; }
+  body:not(.em-jogo) #vez { opacity: 0; }
+  #mao0 { left: 14px; } #mao1 { right: 14px; }
+  body.multi .mao { width: 168px; padding: 10px; }
+  body.multi .mao .lista { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  body.multi .astro { flex-direction: column; gap: 2px; padding: 6px 2px; align-items: center; }
+  body.multi .astro .nome { display: none; }
+  body.multi .astro .qtd { padding: 0 6px; font-size: 11px; }
+  body.multi #mao0, body.multi #mao1 { top: calc(50% - 8px); transform: translateY(-100%); }
+  body.multi #mao2 { left: 14px; top: calc(50% + 8px); transform: none; }
+  body.multi #mao3 { right: 14px; top: calc(50% + 8px); transform: none; }
+  body.em-jogo .mao.fora { opacity: .28; }
+  body.em-jogo .mao.ativa { opacity: 1; border-color: color-mix(in srgb, var(--c) 60%, transparent); box-shadow: 0 10px 40px rgba(0, 0, 0, .35), 0 0 28px color-mix(in srgb, var(--c) 22%, transparent); }
+  .mao .cab { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; padding: 2px 4px 4px; }
+  .mao .cab i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); flex: none; }
+  .mao .cab small { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--txt2); }
+  .mao .lista { display: flex; flex-direction: column; gap: 5px; }
+  .astro { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 9px; border-radius: 11px; border: 1px solid transparent; background: rgba(255, 255, 255, .04);
+    text-align: left; font-size: 13px; transition: background .2s, border-color .2s, opacity .25s, transform .15s; }
+  .astro .ic { font-size: 22px; color: var(--c); flex: none; }
+  .astro .nome { flex: 1; white-space: nowrap; }
+  .astro .qtd { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--txt2); background: rgba(0, 0, 0, .28); padding: 2px 7px; border-radius: 999px; }
+  .astro:hover:not(:disabled) { background: var(--painel2); }
+  .astro:active:not(:disabled) { transform: scale(.97); }
+  .astro.sel { border-color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); }
+  .astro:disabled { cursor: default; }
+  .astro.vazio { opacity: .3; }
+
+  /* cartão do astro e avisos */
+  #cartao { position: fixed; left: 50%; bottom: 18px; transform: translate(-50%, 0); width: min(540px, calc(100vw - 420px)); min-width: 300px; padding: 12px 16px;
+    display: flex; gap: 14px; align-items: center; z-index: 4; transition: opacity .25s, transform .25s; }
+  #cartao.oculto { opacity: 0; transform: translate(-50%, 12px); pointer-events: none; }
+  #cartao .ic { font-size: 34px; color: var(--cc, var(--a)); flex: none; }
+  #cartao b { font-size: 15px; } #cartao p { margin: 3px 0 0; font-size: 13px; line-height: 1.45; color: var(--txt2); }
+  #aviso { position: fixed; left: 50%; bottom: 136px; transform: translate(-50%, 8px); padding: 9px 16px; border-radius: 999px; font-size: 13px; z-index: 6;
+    opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; max-width: calc(100vw - 32px); text-align: center; }
+  #aviso.ver { opacity: 1; transform: translate(-50%, 0); }
+
+  /* janelas */
+  .modal { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 18px;
+    background: rgba(3, 4, 12, .5); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); transition: opacity .35s; }
+  .modal.oculto { opacity: 0; pointer-events: none; }
+  #mInicio { background: rgba(3, 4, 12, .22); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .modal .caixa { width: min(560px, 100%); max-height: calc(100vh - 36px); overflow: auto; padding: 28px 30px; transition: transform .35s; }
+  .modal.oculto .caixa { transform: translateY(14px) scale(.98); }
+  .logo { font-size: 30px; font-weight: 300; letter-spacing: .5em; margin: 0 -0.5em 6px 0; text-align: center; }
+  .logo b { font-weight: 600; color: var(--a); }
+  .sub { text-align: center; color: var(--txt2); margin: 0 0 22px; font-size: 14px; line-height: 1.5; }
+  .grupo { margin: 14px 0; transition: opacity .25s; }
+  .grupo.off { opacity: .3; pointer-events: none; }
+  .grupo label { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--txt2); margin-bottom: 7px; }
+  .seg { display: flex; gap: 4px; padding: 4px; border-radius: 13px; background: rgba(0, 0, 0, .3); border: 1px solid var(--linha); }
+  .seg button { flex: 1; padding: 9px 8px; border: 0; border-radius: 10px; background: transparent; font-size: 13.5px; color: var(--txt2); transition: background .2s, color .2s; }
+  .seg button.on { background: rgba(120, 140, 255, .26); color: var(--txt); }
+  .seg button:hover:not(.on) { color: var(--txt); }
+  .linhaB { display: flex; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
+  .linhaB button { flex: 1; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--linha); background: rgba(255, 255, 255, .05); font-size: 14.5px; transition: background .2s, transform .15s, filter .2s; white-space: nowrap; }
+  .linhaB button:hover { background: var(--painel2); }
+  .linhaB button:active { transform: scale(.98); }
+  .linhaB button.primario { background: linear-gradient(135deg, #ffb347, #ff7a1e); border-color: transparent; color: #24120a; font-weight: 700; }
+  .linhaB button.primario:hover { filter: brightness(1.08); }
+  .oculto-b { display: none !important; }
+  h2 { margin: 0 0 6px; font-size: 22px; font-weight: 600; }
+  h3 { margin: 20px 0 6px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--a); font-weight: 600; }
+  #mRegras p, #mRegras li { font-size: 14px; line-height: 1.55; color: #cfd4f5; margin: 6px 0; }
+  #mRegras b { color: var(--txt); }
+  #mRegras ul { padding-left: 18px; margin: 4px 0; }
+  .astros { display: grid; gap: 8px; margin-top: 8px; }
+  .astros div { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; padding: 9px 12px; border-radius: 12px; background: rgba(255, 255, 255, .04); }
+  .astros .ic { font-size: 28px; color: var(--a); }
+  .astros p { margin: 0 !important; }
+  #mFim .caixa { text-align: center; width: min(440px, 100%); }
+  #fimTitulo { font-size: 30px; font-weight: 600; margin: 0 0 8px; }
+  #fimTexto { color: var(--txt2); margin: 0; font-size: 15px; line-height: 1.5; }
+  #semGL { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 20; background: var(--fundo); font-size: 16px; line-height: 1.6; }
+
+  @media (max-width: 900px) {
+    .marca span { display: none; }
+    #topo { padding: 10px 8px; }
+    .acoes { gap: 2px; padding: 4px; }
+    .acoes button { padding: 7px 8px; font-size: 12px; }
+    #vez { top: 58px; max-width: 92vw; }
+    .mao { top: auto; transform: none; left: 8px !important; right: 8px !important; width: auto; flex-direction: row; align-items: center; padding: 7px; gap: 6px; border-radius: 14px; }
+    #mao0 { bottom: 8px; } #mao1 { bottom: 66px; }
+    body.multi .mao, body.multi #mao0, body.multi #mao1, body.multi #mao2, body.multi #mao3 { top: auto; bottom: 8px; transform: none; width: auto; }
+    body.multi .mao .lista { display: flex; }
+    body.em-jogo.multi .mao:not(.ativa) { opacity: 0; pointer-events: none; }
+    body.multi #cartao { bottom: 72px; } body.multi #aviso { bottom: 142px; }
+    .mao .cab { flex-direction: column; align-items: flex-start; gap: 2px; font-size: 11px; width: 74px; padding: 0 2px; flex: none; }
+    .mao .cab small { margin: 0; font-size: 10px; }
+    .mao .lista { flex-direction: row; flex: 1; gap: 4px; }
+    .astro { flex-direction: column; gap: 2px; padding: 5px 2px; }
+    .astro .nome { display: none; } .astro .qtd { padding: 0 4px; font-size: 10px; } .astro .ic { font-size: 17px; }
+    .mao .cab { width: 54px !important; } .mao .lista { gap: 2px !important; } .astro { padding: 4px 0 !important; min-width: 0; }
+    #cartao { bottom: 130px; width: calc(100vw - 16px); min-width: 0; padding: 9px 12px; }
+    #cartao p { font-size: 12px; } #cartao .ic { font-size: 26px; }
+    #aviso { bottom: 200px; }
+    .modal .caixa { padding: 22px 18px; }
+    .logo { font-size: 24px; }
+  }
+</style>
+</head>
+<body data-vez="0">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-X" viewBox="0 0 32 32"><path d="M16 5l5 11-5 11-5-11z" fill="currentColor"/><path d="M3 16h6M23 16h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-hex" viewBox="0 0 32 32"><path d="M9 4h14l7 12-7 12H9L2 16z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="16" cy="16" r="3.6" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<canvas id="cena" tabindex="-1"></canvas>
+
+<header id="topo">
+  <div class="marca"><svg><use href="#i-hex"/></svg><span>HEXASTRA</span></div>
+  <div id="vez"><div class="pilula vidro"><i class="ponto"></i><span id="vezNome">Hexastra</span></div><div id="vezDica"></div></div>
+  <nav class="acoes vidro">
+    <button id="bDesfazer" title="Desfazer a última jogada (Ctrl+Z)" disabled>Desfazer</button>
+    <button id="bRegras">Regras</button>
+    <button id="bSom">Som: ligado</button>
+    <button id="bMenu">Novo jogo</button>
+  </nav>
+</header>
+
+<div id="maos"></div>
+
+<div id="cartao" class="vidro oculto"><img class="ic" id="cIc" alt=""><div><b id="cNome"></b><p id="cTxt"></p></div></div>
+<div id="aviso" class="vidro"></div>
+
+<div class="modal" id="mInicio">
+  <div class="caixa vidro">
+    <div class="logo">HEX<b>ASTRA</b></div>
+    <p class="sub" data-preencher>Um duelo de bichos, sem tabuleiro.<br>Cerque {o:S} {S} rival pelos 6 lados.</p>
+    <div class="grupo" id="gJogo"><label>Jogo</label>
+      <div class="seg" id="segJogo"><button data-v="duelo" class="on">Duelo</button><button data-v="duplas">Duplas</button><button data-v="todos">Todos contra Todos</button></div>
+      <p class="sub" id="dicaJogo" style="margin:8px 0 0;font-size:12.5px;text-align:left"></p></div>
+    <div class="grupo oculto-b" id="gLados"><label>Jogadores</label>
+      <div class="seg" id="segLados"><button data-v="3">3</button><button data-v="4" class="on">4</button></div></div>
+    <div class="grupo"><label>Quem joga</label>
+      <div class="seg" id="segModo"><button data-v="cpu" class="on">Contra o computador</button><button data-v="2p">Todos na mesma tela</button><button data-v="online">Online</button><button data-v="demo">Assistir</button></div></div>
+    <div class="grupo oculto-b" id="gOnline"><label>Sala online</label>
+      <p class="sub" id="onStatus" style="margin:0 0 8px;font-size:12.5px;text-align:left">Crie uma sala e mande o link para o outro jogador. Quem cria joga com Aurora e começa.</p>
+      <div class="seg oculto-b" id="onLinkBox"><input id="onLink" readonly aria-label="Link da sala" style="flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font:inherit;font-size:12.5px;padding:0 8px"><button id="bCopiar" style="flex:0 0 auto">Copiar</button></div></div>
+    <div class="grupo" id="gNivel"><label>Dificuldade</label>
+      <div class="seg" id="segNivel"><button data-v="facil">Fácil</button><button data-v="normal" class="on">Normal</button><button data-v="dificil">Difícil</button></div></div>
+    <div class="grupo" id="gLado"><label>Você joga com</label>
+      <div class="seg" id="segLado"></div></div>
+    <div class="linhaB">
+      <button class="primario" id="bJogar">Jogar</button>
+      <button id="bComo">Como jogar</button>
+      <button id="bVoltar" class="oculto-b">Voltar à partida</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal oculto" id="mRegras">
+  <div class="caixa vidro" data-preencher>
+    <h2>Como jogar</h2>
+    <p>Hexastra não tem tabuleiro: as peças formam o <b>ninho</b> em cima da mesa, e ele cresce a cada jogada.</p>
+    <h3>Objetivo</h3>
+    <p><b>Cerque {o:S} {S} rival pelos 6 lados.</b> Vale cercar com peças de qualquer cor, inclusive as suas. Se as peças {S} dos dois lados forem cercadas na mesma jogada, é empate.</p>
+    <h3>Sua vez</h3>
+    <ul>
+      <li>A <b>1ª peça</b> vai no meio da mesa; a 1ª peça de cada outro jogador entra encostada nela (ou nas peças de outra pessoa).</li>
+      <li><b>{O:S} {S} tem que entrar até a sua 4ª jogada, mas não pode ser a sua 1ª peça.</b> Enquanto {ele:S} não estiver na mesa, você só pode colocar peças, nunca mover.</li>
+      <li>Depois, a cada vez, faça uma coisa só: <b>colocar</b> uma peça nova ou <b>mover</b> uma peça sua.</li>
+      <li><b>Colocar:</b> a peça nova entra encostada em uma peça sua e <b>sem encostar em peça rival</b>.</li>
+      <li><b>Ninho único:</b> todas as peças formam sempre um grupo só. Uma peça não sai do lugar se isso partir o ninho em dois.</li>
+      <li>Todo movimento termina <b>encostado</b> no ninho.</li>
+      <li><b>Frestas apertadas:</b> quem anda pelo chão ({S}, {F}, {E}, {B}, {R} e {C} no chão) não passa entre duas peças encostadas. Quem salta ou voa ({G}, {L}, {J}) ignora as frestas.</li>
+      <li><b>Pilhas:</b> quem fica por baixo de outra peça não se move, e a pilha conta como da cor da peça de cima. Uma peça em cima de uma pilha anda como {C} (menos {J} e {L}, que seguem com o próprio movimento).</li>
+      <li>Sem jogada possível, você passa a vez. A mesma posição 3 vezes é empate.</li>
+    </ul>
+    <h3>As peças</h3>
+    <div class="astros">
+      <div><img class="ic" data-ic="S" alt=""><p><b>{S}</b> (1) · Anda 1 espaço, deslizando em volta do ninho. Não pode ser a 1ª peça; entra até a sua 4ª jogada.</p></div>
+      <div><img class="ic" data-ic="F" alt=""><p><b>{F}</b> (3) · Anda quantos espaços quiser por fora do ninho, sempre encostad{o:F} nele.</p></div>
+      <div><img class="ic" data-ic="G" alt=""><p><b>{G}</b> (3) · Salta em linha reta por cima de uma ou mais peças emendadas até o primeiro espaço vazio logo depois da fila.</p></div>
+      <div><img class="ic" data-ic="E" alt=""><p><b>{E}</b> (2) · Anda <b>exatamente 3</b> espaços pela borda do ninho, sem voltar para onde saiu e sem passar por cima de peças.</p></div>
+      <div><img class="ic" data-ic="C" alt=""><p><b>{C}</b> (2) · Anda 1 espaço e pode <b>subir em cima</b> de outra peça (cobre e trava a de baixo) ou descer para um espaço vazio ao lado.</p></div>
+      <div><img class="ic" data-ic="J" alt=""><p><b>{J}</b> (1) · 3 passos: <b>2 por cima</b> de outras peças e <b>1 descendo</b> para um espaço vazio.</p></div>
+      <div><img class="ic" data-ic="R" alt=""><p><b>{R}</b> (1) · Ou anda 1 espaço deslizando, ou fica parad{o:R} e <b>muda de lugar</b> uma peça vizinha (sozinha no chão, de qualquer cor) para outro espaço vazio em volta {dele:R}. Não mexe em peça empilhada, não empilha e não pode partir o ninho em dois. Clique {nele:R}, depois na peça marcada e no lugar novo dela.</p></div>
+      <div><img class="ic" data-ic="M" alt=""><p><b>{M}</b> (1) · Copia o movimento de qualquer peça encostada {nele:M} no começo da vez. Em cima do ninho, anda como {C}.</p></div>
+      <div><img class="ic" data-ic="L" alt=""><p><b>{L}</b> (1) · Voa por cima do ninho e para <b>exatamente 2</b> espaços à frente: em cima de uma peça (prende a de baixo) ou no chão encostad{o:L} no ninho, sem partir o ninho.</p></div>
+      <div><img class="ic" data-ic="B" alt=""><p><b>{B}</b> (1) · Anda 1 espaço. <b>Nó:</b> peças rivais encostadas {nele:B} não se movem ({o:S} {S} rival escapa) nem podem ser levadas. {C} ou {L} em cima {dele:B} desfaz o nó.</p></div>
+    </div>
+    <h3>Modos da casa DreamCode</h3>
+    <p><b>Duplas (4 jogadores).</b> Times Aurora e Crepúsculo, 2 jogadores cada, sentados intercalados. A vez segue Aurora 1, Crepúsculo 1, Aurora 2, Crepúsculo 2. Cada time tem <b>o dobro de peças</b> e <b>2 {S+}</b>; {o:S} segund{o:S} tem que entrar até a 8ª jogada do time. As peças são do time: qualquer parceiro move qualquer uma. <b>Se qualquer peça {S} do time for cercada, o time perde.</b> Parceiros não podem combinar jogadas. "Rival" sempre quer dizer o outro time.</p>
+    <p><b>Todos contra Todos (3 ou 4).</b> Cada um com suas 16 peças. Quem tiver {o:S} {S} cercad{o:S} é <b>eliminado</b>: suas peças ficam na mesa como <b>peças mortas</b> (cinzas). Elas contam para o ninho e para cercar, não têm dono, ninguém as move, não impedem colocar peças ao lado e perdem os poderes ({um:B} {B} mort{o:B} não prende ninguém). {C} e {L} podem subir em cima delas. Vence o último com {o:S} {S} livre.</p>
+<h3>Controles</h3>
+    <p>Clique numa peça da sua reserva ou da mesa e depois num dos espaços iluminados. Arraste para girar a câmera, role para aproximar. <b>Esc</b> cancela a seleção, <b>Ctrl+Z</b> desfaz.</p>
+    <div class="linhaB"><button class="primario" id="bFecharRegras">Entendi</button></div>
+  </div>
+</div>
+
+<div class="modal oculto" id="mFim">
+  <div class="caixa vidro">
+    <div id="fimTitulo"></div>
+    <p id="fimTexto"></p>
+    <div class="linhaB"><button class="primario" id="bDeNovo">Jogar de novo</button><button id="bVerMesa">Ver a mesa</button><button id="bFimMenu">Menu</button></div>
+  </div>
+</div>
+
+<div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
+
+<script src="config.js"></script>
+<script src="lib/three.min.js"></script>
+<script src="desenhos.js"></script>
+<script src="regras.js"></script>
+<script src="ia.js"></script>
+<script src="jogo.js"></script>
+</body>
+</html>

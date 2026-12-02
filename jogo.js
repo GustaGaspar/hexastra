@@ -1,0 +1,1201 @@
+// Hexastra - cena 3D, interface e fluxo da partida
+(function () {
+  'use strict';
+  const R = window.Regras, IA = window.IA, T = window.THREE, D = window.Desenhos;
+  const $ = s => document.querySelector(s);
+  const params = new URLSearchParams(location.search);
+  const RAPIDO = params.has('rapido');
+  const ALT = 0.42, RAIZ3 = Math.sqrt(3), TAU = Math.PI * 2;
+  const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  const JOG = [
+    { nome: 'Aurora', corpo: 0xe9dcc0, brilho: 0xff8a1e, fig: 0xe04a06, emis: 0.5, halo: 0.4, rug: 0.4, met: 0.05, css: '#ffa23a' },
+    { nome: 'Crepúsculo', corpo: 0x1b2050, brilho: 0x4fd6ff, fig: 0x4fd6ff, emis: 1.5, halo: 1, rug: 0.34, met: 0.25, css: '#5ad8ff' },
+    { nome: 'Jade', corpo: 0x163a2e, brilho: 0x4ff0a0, fig: 0x4ff0a0, emis: 1.4, halo: 1, rug: 0.34, met: 0.25, css: '#4ff0a0' },
+    { nome: 'Rubi', corpo: 0x3c1328, brilho: 0xff5c8f, fig: 0xff5c8f, emis: 1.4, halo: 1, rug: 0.34, met: 0.25, css: '#ff6f9c' },
+    { nome: 'Pulsar', corpo: 0x3a4270, brilho: 0xcfeeff, fig: 0xcfeeff, emis: 1.5, halo: 1, rug: 0.32, met: 0.3, css: '#cfeeff' }
+  ];
+  // nomes vêm do config.js (o que faltar usa o padrão)
+  const PADRAO = {
+    S: ['Abelha-rainha', 'Abelhas-rainhas', true], F: ['Formiga-operária', 'Formigas-operárias', true], G: ['Gafanhoto', 'Gafanhotos', false],
+    E: ['Aranha', 'Aranhas', true], C: ['Besouro', 'Besouros', false], J: ['Joaninha', 'Joaninhas', true],
+    R: ['Tatuzinho', 'Tatuzinhos', false], M: ['Mosquito', 'Mosquitos', false], L: ['Libélula', 'Libélulas', true], B: ['Minhoca', 'Minhocas', true]
+  };
+  const CFG = (window.HEXASTRA_CONFIG && window.HEXASTRA_CONFIG.pecas) || {};
+  const PC = {};
+  for (const t of R.ORDEM) {
+    const d = PADRAO[t], c = CFG[t] || {};
+    const nome = String(c.nome || d[0]).trim() || d[0];
+    PC[t] = {
+      nome, plural: String(c.plural || (c.nome ? nome + 's' : d[1])), feminino: c.feminino === undefined ? d[2] : !!c.feminino,
+    };
+  }
+  // {S} nome, {S+} plural, {o:S} artigo/terminação (o/a), também O, seu, um, do, ele, nele
+  const FEM = { o: 'a', O: 'A', seu: 'sua', um: 'uma', do: 'da', ele: 'ela', nele: 'nela', dele: 'dela' };
+  const preencher = s => s.replace(/\{(?:(o|O|seu|um|do|ele|nele|dele):)?([A-Z])(\+)?\}/g, (_, g, t, p) => {
+    if (!PC[t]) return _;
+    if (g) return PC[t].feminino ? FEM[g] : g;
+    return p ? PC[t].plural : PC[t].nome;
+  });
+  const INFO = {
+    S: 'Anda 1 espaço, deslizando em volta do ninho. Se for cercad{o:S} pelos 6 lados, você perde. Não pode ser a sua 1ª peça e tem que entrar até a sua 4ª jogada; antes disso você não move peças.',
+    F: 'Anda quantos espaços quiser por fora do ninho, sempre encostad{o:F} nele. Não passa por frestas apertadas.',
+    G: 'Salta em linha reta por cima de uma ou mais peças emendadas e cai no primeiro espaço vazio depois da fila.',
+    E: 'Anda exatamente 3 espaços pela borda do ninho, sem voltar para onde saiu e sem passar por cima de peças.',
+    C: 'Anda 1 espaço e pode subir em cima de outra peça (cobre e trava a de baixo) ou descer para um espaço vazio ao lado.',
+    J: '3 passos: 2 por cima de outras peças e 1 descendo para um espaço vazio.',
+    R: 'Ou anda 1 espaço deslizando, ou fica parad{o:R} e muda uma peça vizinha (sozinha no chão) para outro espaço vazio em volta {dele:R}, sem partir o ninho. Clique {nele:R}, depois na peça marcada e no lugar novo dela.',
+    M: 'Copia o movimento de qualquer peça encostada {nele:M} no começo da vez. Em cima do ninho, anda como {C}.',
+    L: 'Voa por cima do ninho e para exatamente 2 espaços à frente: em cima de uma peça (prende a de baixo) ou no chão encostad{o:L} no ninho.',
+    B: 'Anda 1 espaço, deslizando. Peças rivais encostadas {nele:B} não se movem ({o:S} {S} rival escapa). {C} ou {L} em cima {dele:B} desfaz o nó.'
+  };
+  for (const t of R.ORDEM) INFO[t] = { nome: PC[t].nome, txt: preencher(INFO[t]) };
+  INFO.X = { nome: 'Pulsar', txt: preencher('Neutro. Fica no centro e nunca se move. Conta para cercar {um:S} {S}.') };
+  const MOTIVO = {
+    ponte: 'Essa peça está segurando o ninho: se sair, ele se parte em dois.',
+    gravidade: preencher('Presa: tem {um:B} {B} rival encostad{o:B} nela.'),
+    semSol: preencher('Enquanto {o:S} {seu:S} {S} não estiver na mesa, você só pode colocar peças.'),
+    morto: 'Peça morta: não tem dono e ninguém move.',
+    tonto: preencher('{O:R} {R} acabou de mudar essa peça de lugar: ela não se mexe nesta jogada.')
+  };
+
+  // cores do desenho de cada lado e ícones (reserva, cartão e regras)
+  const corHex = n => '#' + n.toString(16).padStart(6, '0');
+  const bordaDe = c => (c === 0 ? '#3b1606' : D.misturar(corHex(JOG[c].fig), '#000000', 0.5));
+  const ICONES = {};
+  function iconeURL(t, c) {
+    const ch = t + c;
+    if (!ICONES[ch]) {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 128;
+      ICONES[ch] = D.desenhar(cv, t, corHex(JOG[c].fig), bordaDe(c)).toDataURL();
+    }
+    return ICONES[ch];
+  }
+  // textos e ícones da página com os nomes do config.js
+  document.querySelectorAll('[data-preencher]').forEach(el => { el.innerHTML = preencher(el.innerHTML); });
+  document.querySelectorAll('img[data-ic]').forEach(el => { el.src = iconeURL(el.dataset.ic, 0); });
+
+  // ---------- renderizador e cena ----------
+  const canvas = $('#cena');
+  let render;
+  try { render = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+  catch (err) { console.error(err); $('#semGL').style.display = 'flex'; return; }
+  render.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  render.shadowMap.enabled = true;
+  render.shadowMap.type = T.PCFSoftShadowMap;
+  render.toneMapping = T.ACESFilmicToneMapping;
+  render.toneMappingExposure = 1.1;
+  const cena = new T.Scene();
+  const cam = new T.PerspectiveCamera(40, 1, 0.1, 1500);
+
+  function texCanvas(w, h, desenhar, linear) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    desenhar(c.getContext('2d'), w, h);
+    const t = new T.CanvasTexture(c);
+    t.colorSpace = linear ? T.NoColorSpace : T.SRGBColorSpace;
+    return t;
+  }
+  const texBrilho = texCanvas(128, 128, (g, w) => {
+    const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.22, 'rgba(255,255,255,.5)');
+    gr.addColorStop(0.55, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, w);
+  });
+  function halo(cor, tam, opac) {
+    const s = new T.Sprite(new T.SpriteMaterial({ map: texBrilho, color: cor, opacity: opac, transparent: true, blending: T.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false }));
+    s.scale.setScalar(tam);
+    return s;
+  }
+
+  // céu, estrelas e duas nuvens de cor ao fundo
+  (function () {
+    const ceu = new T.Mesh(new T.SphereGeometry(900, 24, 16), new T.MeshBasicMaterial({
+      map: texCanvas(4, 256, (g, w, h) => {
+        const gr = g.createLinearGradient(0, 0, 0, h);
+        gr.addColorStop(0, '#03040b'); gr.addColorStop(0.4, '#090d27'); gr.addColorStop(0.55, '#171038');
+        gr.addColorStop(0.72, '#0a0c24'); gr.addColorStop(1, '#03040b');
+        g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      }), side: T.BackSide, depthWrite: false, toneMapped: false
+    }));
+    ceu.renderOrder = -30;
+    cena.add(ceu);
+    const grupo = new T.Group();
+    for (const [n, tam] of [[1700, 4], [240, 8]]) {
+      const P = new Float32Array(n * 3), C = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const z = Math.random() * 2 - 1, a = Math.random() * TAU, r = Math.sqrt(1 - z * z);
+        P[i * 3] = r * Math.cos(a) * 800; P[i * 3 + 1] = z * 800; P[i * 3 + 2] = r * Math.sin(a) * 800;
+        const b = 0.6 + Math.pow(Math.random(), 2) * 0.4, m = Math.random();
+        C[i * 3] = b * (m < 0.3 ? 1 : 0.82); C[i * 3 + 1] = b * 0.9; C[i * 3 + 2] = b * (m > 0.6 ? 1 : 0.84);
+      }
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.BufferAttribute(P, 3));
+      geo.setAttribute('color', new T.BufferAttribute(C, 3));
+      const pts = new T.Points(geo, new T.PointsMaterial({ size: tam, sizeAttenuation: false, map: texBrilho, vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }));
+      pts.renderOrder = -25;
+      grupo.add(pts);
+    }
+    for (const [cor, x, y, z, tam, op] of [[0x6a2fd0, -520, -160, -560, 1000, 0.42], [0x0f6fa0, 600, -260, 380, 900, 0.34]]) {
+      const s = halo(cor, tam, op);
+      s.material.depthTest = true; s.position.set(x, y, z); s.renderOrder = -26;
+      grupo.add(s);
+    }
+    cena.add(grupo);
+    cena.userData.ceu = grupo;
+  })();
+
+  // mesa de vidro escuro que some nas bordas
+  const mesa = new T.Mesh(new T.CircleGeometry(70, 72), new T.MeshStandardMaterial({
+    color: 0x0b1030, roughness: 0.55, metalness: 0.2, transparent: true, opacity: 0.9, depthWrite: false,
+    alphaMap: texCanvas(256, 256, (g, w) => {
+      const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+      gr.addColorStop(0, '#fff'); gr.addColorStop(0.35, '#ddd'); gr.addColorStop(0.75, '#333'); gr.addColorStop(1, '#000');
+      g.fillStyle = gr; g.fillRect(0, 0, w, w);
+    }, true)
+  }));
+  mesa.rotation.x = -Math.PI / 2; mesa.position.y = -0.01; mesa.receiveShadow = true; mesa.renderOrder = -10;
+  cena.add(mesa);
+
+  cena.add(new T.HemisphereLight(0xa9bcff, 0x15122b, 1.15));
+  const luzSol = new T.DirectionalLight(0xfff1dc, 2.5);
+  luzSol.castShadow = true;
+  luzSol.shadow.mapSize.set(2048, 2048);
+  Object.assign(luzSol.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 80 });
+  luzSol.shadow.bias = -0.0004; luzSol.shadow.normalBias = 0.03; luzSol.shadow.radius = 4;
+  cena.add(luzSol, luzSol.target);
+  const luzContra = new T.DirectionalLight(0x7868ff, 0.9);
+  cena.add(luzContra, luzContra.target);
+
+  // ---------- geometrias e materiais ----------
+  const GEO = {};
+  (function () {
+    const bev = 0.05, rt = 0.93, f = new T.Shape();
+    for (let i = 0; i < 6; i++) {
+      const a = i * TAU / 6, x = Math.cos(a) * (rt - bev), y = Math.sin(a) * (rt - bev);
+      if (i) f.lineTo(x, y); else f.moveTo(x, y);
+    }
+    f.closePath();
+    GEO.hex = new T.ExtrudeGeometry(f, { depth: ALT - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 3 });
+    GEO.hex.rotateX(-Math.PI / 2); GEO.hex.translate(0, bev, 0);
+    const plano = g => g.rotateX(-Math.PI / 2);
+    GEO.aro = plano(new T.RingGeometry(0.71, 0.765, 6, 1));
+    GEO.marcFundo = plano(new T.CircleGeometry(0.8, 6));
+    GEO.marcAro = plano(new T.RingGeometry(0.73, 0.86, 6, 1));
+    GEO.hoverAro = plano(new T.RingGeometry(0.96, 1.05, 6, 1));
+    GEO.esfera = new T.SphereGeometry(1, 28, 18);
+    GEO.raio = new T.ConeGeometry(0.075, 0.22, 4).rotateZ(-Math.PI / 2);
+    GEO.anelPlaneta = new T.TorusGeometry(0.41, 0.03, 8, 56).rotateX(Math.PI / 2).scale(1, 0.45, 1);
+    GEO.cauda = new T.ConeGeometry(0.15, 0.64, 18, 1, true).rotateZ(Math.PI / 2).translate(-0.32, 0, 0);
+    GEO.disco = plano(new T.RingGeometry(0.21, 0.52, 56));
+    GEO.anelFino = new T.TorusGeometry(0.222, 0.022, 8, 44).rotateX(Math.PI / 2);
+    GEO.octa = new T.OctahedronGeometry(1);
+    GEO.rocha = new T.IcosahedronGeometry(1, 1);
+    const pr = GEO.rocha.attributes.position;
+    // tremido pela posição: vértices repetidos recebem o mesmo valor (sem rachaduras)
+    for (let i = 0; i < pr.count; i++) {
+      const x = pr.getX(i), y = pr.getY(i), z = pr.getZ(i);
+      const f = 0.78 + ((Math.sin(Math.round(x * 97) * 12.9898 + Math.round(y * 97) * 78.233 + Math.round(z * 97) * 37.719) * 43758.5453) % 1 + 1) % 1 * 0.38;
+      pr.setXYZ(i, x * f, y * f, z * f);
+    }
+    GEO.rocha.computeVertexNormals();
+    GEO.caixa = new T.BoxGeometry(1, 1, 1);
+    GEO.jato = new T.CylinderGeometry(0.02, 0.09, 0.8, 12, 1, true).translate(0, 0.4, 0);
+    GEO.casca = new T.TorusGeometry(0.3, 0.025, 8, 48).rotateX(Math.PI / 2);
+    GEO.feixe = new T.CylinderGeometry(0.2, 0.012, 2.4, 14, 1, true).translate(0, 1.2, 0);
+    // lua crescente: círculo grande menos um círculo deslocado
+    const R1 = 0.36, R2 = 0.31, d = 0.17;
+    const xi = (R1 * R1 - R2 * R2 + d * d) / (2 * d), yi = Math.sqrt(R1 * R1 - xi * xi);
+    const a1 = Math.atan2(yi, xi), a2 = Math.atan2(yi, xi - d), lua = new T.Shape();
+    lua.absarc(0, 0, R1, a1, TAU - a1, false);
+    lua.absarc(d, 0, R2, TAU - a2, a2, true);
+    GEO.lua = new T.ExtrudeGeometry(lua, { depth: 0.07, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.02, bevelSegments: 2, curveSegments: 28 });
+    GEO.lua.translate(0.1, 0, 0); GEO.lua.rotateX(-Math.PI / 2);
+    GEO.estampa = plano(new T.PlaneGeometry(1.36, 1.36));
+  })();
+
+  const texDisco = texCanvas(256, 256, (g, w) => {
+    const c = w / 2;
+    const gr = g.createRadialGradient(c, c, c * 0.4, c, c, c);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.3, 'rgba(255,255,255,.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, w);
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 70; i++) {
+      const r = c * (0.42 + Math.random() * 0.56), a0 = Math.random() * TAU;
+      g.strokeStyle = `rgba(0,0,0,${0.25 + Math.random() * 0.5})`; g.lineWidth = 1 + Math.random() * 3;
+      g.beginPath(); g.arc(c, c, r, a0, a0 + 0.4 + Math.random() * 1.6); g.stroke();
+    }
+  });
+
+  const MAT = {
+    corpo: JOG.map(j => new T.MeshStandardMaterial({ color: j.corpo, roughness: j.rug, metalness: j.met })),
+    morto: new T.MeshStandardMaterial({ color: 0x4a4854, roughness: 0.8, metalness: 0 }),
+    aroMorto: new T.MeshBasicMaterial({ color: 0x6d6a78 }),
+    aro: JOG.map(j => new T.MeshBasicMaterial({ color: j.brilho, toneMapped: false })),
+    luz: JOG.map(j => new T.MeshStandardMaterial({ color: j.fig, emissive: j.fig, emissiveIntensity: j.emis, roughness: 0.35 })),
+    astro: JOG.map(j => new T.MeshStandardMaterial({ color: j.fig, emissive: j.fig, emissiveIntensity: j.emis * 0.3, roughness: 0.55 })),
+    cauda: JOG.map(j => new T.MeshBasicMaterial({ color: j.fig, transparent: true, opacity: 0.6, depthWrite: false, side: T.DoubleSide, toneMapped: false })),
+    disco: JOG.map(j => new T.MeshBasicMaterial({ color: j.fig, map: texDisco, transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false })),
+    feixe: new T.MeshBasicMaterial({ color: 0x8fd4ff, transparent: true, opacity: 0.1, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false }),
+    preto: new T.MeshBasicMaterial({ color: 0x000000 })
+  };
+  const malha = (geo, mat, escala) => { const m = new T.Mesh(geo, mat); if (escala) m.scale.setScalar(escala); return m; };
+
+  // ---------- desenho do bicho estampado em cima da peça ----------
+  const TEX = {}, MATEST = {};
+  function texBicho(t, c) {
+    const ch = t + c;
+    if (!TEX[ch]) {
+      TEX[ch] = texCanvas(512, 512, g => D.desenhar(g.canvas, t, corHex(JOG[c].fig), bordaDe(c)));
+      TEX[ch].anisotropy = render.capabilities.getMaxAnisotropy();
+    }
+    return TEX[ch];
+  }
+  function matBicho(t, c) {
+    const tex = texBicho(t, c);
+    return new T.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: c === 0 ? 0.12 : 0.5, roughness: 0.6, transparent: true, alphaTest: 0.04, depthWrite: false });
+  }
+  const FIG = {
+    X() {
+      const g = new T.Group();
+      const m = new T.MeshStandardMaterial({ color: 0xcfeeff, emissive: 0x8fd4ff, emissiveIntensity: 1.5, roughness: 0.25 });
+      const cristal = new T.Mesh(GEO.octa, m), h = halo(0x8fd4ff, 2.4, 0.35), farol = new T.Group();
+      cristal.scale.set(0.24, 0.4, 0.24); cristal.position.y = 0.58; h.position.y = 0.58; farol.position.y = 0.58;
+      for (const s of [1, -1]) { const f = new T.Mesh(GEO.feixe, MAT.feixe); f.rotation.z = s * 0.75; farol.add(f); }
+      g.add(cristal, h, farol);
+      g.userData.anim = t => {
+        cristal.rotation.y = t * 1.1; farol.rotation.y = t * 0.8;
+        const p = Math.pow(Math.max(0, Math.sin(t * 2.4)), 6);
+        m.emissiveIntensity = 1.3 + p * 2.2; h.material.opacity = 0.3 + p * 0.3; h.scale.setScalar(2.4 + p * 0.5);
+      };
+      g.userData.partes = { m };
+      return g;
+    }
+  };
+
+  function figura(t, c) {
+    if (t === 'X') return FIG.X();
+    const g = new T.Group(), ch = t + c;
+    // a Abelha-rainha tem material próprio porque apaga sozinho no fim
+    const m = t === 'S' ? matBicho(t, c) : (MATEST[ch] = MATEST[ch] || matBicho(t, c));
+    const est = new T.Mesh(GEO.estampa, m);
+    est.position.y = 0.008;
+    g.add(est);
+    g.userData.anim = () => {};
+    if (t === 'S') {
+      const opac = 0.45 * JOG[c].halo + 0.15, h = halo(JOG[c].brilho, 1.1, opac);
+      h.position.set(0, 0.06, -0.44); // brilho na coroa
+      g.add(h);
+      g.userData.anim = tm => { const p = 0.7 + Math.pow(Math.sin(tm * 1.8) * 0.5 + 0.5, 3) * 0.6; if (m.emissive.r > 0.05) h.material.opacity = opac * p; };
+      g.userData.partes = { m, halo: h, opac, cor: m.color.clone(), em: m.emissive.clone() };
+    }
+    return g;
+  }
+  // ---------- animações ----------
+  const tweens = [];
+  const facil = {
+    lin: k => k,
+    io: k => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2),
+    o: k => 1 - Math.pow(1 - k, 3),
+    volta: k => 1 + 2.70158 * Math.pow(k - 1, 3) + 1.70158 * Math.pow(k - 1, 2)
+  };
+  function tween(dur, fn, ease) {
+    if (RAPIDO || dur <= 0) { fn(1); return Promise.resolve(); }
+    return new Promise(res => tweens.push({ t: 0, dur, fn, ease: ease || facil.io, res }));
+  }
+  const espera = s => tween(s, () => {}, facil.lin);
+
+  // ---------- estado da partida ----------
+  let estado = R.novoEstado();
+  let cfg = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel: 'normal', lado: 0 };
+  let partida = 0, jogoAtivo = false, ocupado = true, passes = 0, motivoEmpate = '';
+  let sel = null, alvos = new Map(), historico = [], vistas = new Map();
+  let hoverK = null, cartaoHover = null, focoFim = false;
+  const pecas = new Map();
+  const ehCPU = () => cfg.modo === 'demo' || (cfg.modo === 'cpu' && R.assento(estado) !== cfg.lado);
+  // online: vez do outro jogador (a jogada chega pela conexão)
+  const online = () => cfg.modo === 'online';
+  const remoto = () => online() && estado.vez !== cfg.lado;
+  const travado = () => ehCPU() || remoto();
+  const duplas = () => estado.modo === 'duplas';
+  const nomeLado = c => (duplas() ? 'Time ' : '') + JOG[c].nome;
+  const nomeAssento = s => (duplas() ? JOG[s % 2].nome + ' ' + (s < 2 ? 1 : 2) : JOG[s].nome);
+  const obrigaSol = () => R.solObrigatorio(estado, estado.vez);
+
+  const pos = (k, nivel) => {
+    const qr = R.deChave(k);
+    return new T.Vector3(1.5 * qr[0], (nivel || 0) * ALT, RAIZ3 * (qr[1] + qr[0] / 2));
+  };
+
+  // ---------- peças ----------
+  function criarPeca(p) {
+    const g = new T.Group();
+    const corpo = new T.Mesh(GEO.hex, MAT.corpo[p.c]);
+    corpo.castShadow = true; corpo.receiveShadow = true; corpo.userData.id = p.id;
+    const aro = new T.Mesh(GEO.aro, MAT.aro[p.c]);
+    aro.position.y = ALT + 0.006;
+    const fig = figura(p.t, p.c);
+    fig.position.y = ALT;
+    fig.rotation.y = (p.id % 6) * TAU / 6;
+    g.add(corpo, aro, fig);
+    return { g, corpo, aro, fig, p, k: null, nivel: 0, coberto: false, fase: Math.random() * 20, ver: 0 };
+  }
+
+  function entrar(o) {
+    const fim = pos(o.k, o.nivel);
+    o.g.position.copy(fim);
+    o.g.scale.setScalar(0.01);
+    tween(0.5, x => {
+      o.g.scale.setScalar(Math.max(0.01, facil.volta(x)));
+      o.g.position.y = fim.y + (1 - facil.o(x)) * 1.8;
+    }, facil.lin);
+  }
+
+  function sair(o) {
+    o.ver++;
+    tween(0.3, x => { o.g.scale.setScalar(Math.max(0.01, 1 - x)); }).then(() => {
+      cena.remove(o.g);
+      const pt = o.fig.userData.partes;
+      if (pt) { pt.m.dispose(); if (pt.halo) pt.halo.material.dispose(); }
+    });
+  }
+
+  function definirCoberto(o, coberto, morto) {
+    if (!!o.morto !== morto) {
+      o.morto = morto;
+      // peça morta vira cinza (com um pulinho); desfazer traz a cor de volta
+      const v0 = o.ver, base = pos(o.k, o.nivel), pt = o.fig.userData.partes;
+      if (!morto && pt && pt.cor) { pt.m.color.copy(pt.cor); pt.m.emissive.copy(pt.em); pt.halo.material.opacity = pt.opac; }
+      tween(0.55, x => {
+        if (o.ver === v0) o.g.position.y = base.y + Math.sin(x * Math.PI) * 0.6;
+        if (x >= 0.5) { o.corpo.material = morto ? MAT.morto : MAT.corpo[o.p.c]; o.aro.material = morto ? MAT.aroMorto : MAT.aro[o.p.c]; }
+      }, facil.lin);
+    }
+    o.coberto = coberto;
+    const oculto = coberto || morto;
+    if (!!o.oculto === oculto) return;
+    o.oculto = oculto;
+    const de = o.fig.scale.x, para = oculto ? 0.001 : 1;
+    tween(0.3, x => { const s = de + (para - de) * x; o.fig.scale.setScalar(s); o.aro.scale.setScalar(Math.max(0.001, s)); });
+  }
+
+  function irPara(o, alvo, dur) {
+    const v = ++o.ver, ini = o.g.position.clone();
+    return tween(dur, x => { if (o.ver === v) o.g.position.lerpVectors(ini, alvo, x); });
+  }
+
+  // deixa a cena igual ao estado (cria, move e remove peças com animação)
+  function sincronizar() {
+    const vistos = new Set();
+    estado.cel.forEach((pilha, k) => pilha.forEach((p, nivel) => {
+      vistos.add(p.id);
+      let o = pecas.get(p.id);
+      if (!o) {
+        o = criarPeca(p); o.k = k; o.nivel = nivel;
+        pecas.set(p.id, o); cena.add(o.g); entrar(o);
+      } else if (o.k !== k || o.nivel !== nivel) {
+        o.k = k; o.nivel = nivel;
+        irPara(o, pos(k, nivel), 0.35);
+      }
+      definirCoberto(o, nivel < pilha.length - 1, p.t !== 'X' && R.dono(estado, p) === R.NEUTRO);
+    }));
+    pecas.forEach((o, id) => { if (!vistos.has(id)) { sair(o); pecas.delete(id); } });
+    refazerGrade();
+    enquadrar();
+  }
+
+  function limparPecas() {
+    pecas.forEach(sair);
+    pecas.clear();
+  }
+
+  // ---------- grade de espaços vazios perto do ninho ----------
+  let grade = null;
+  function refazerGrade() {
+    const dist = new Map();
+    // mesa vazia: mostra a grade em volta do meio
+    let borda = estado.cel.size ? [...estado.cel.keys()] : [R.CENTRO];
+    borda.forEach(k => dist.set(k, estado.cel.size ? 0 : 1));
+    for (let d = 1; d <= 2; d++) {
+      const prox = [];
+      for (const a of borda) for (const v of R.VIZ) if (!dist.has(a + v)) { dist.set(a + v, d); prox.push(a + v); }
+      borda = prox;
+    }
+    const P = [], C = [], cor = new T.Color(0x5868ff);
+    dist.forEach((d, k) => {
+      if (!d) return;
+      const c = pos(k, 0), f = d === 1 ? 0.5 : 0.17;
+      for (let i = 0; i < 6; i++) {
+        const a = i * TAU / 6, b = (i + 1) * TAU / 6;
+        P.push(c.x + Math.cos(a) * 0.97, 0.012, c.z + Math.sin(a) * 0.97, c.x + Math.cos(b) * 0.97, 0.012, c.z + Math.sin(b) * 0.97);
+        C.push(cor.r * f, cor.g * f, cor.b * f, cor.r * f, cor.g * f, cor.b * f);
+      }
+    });
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(P, 3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(C, 3));
+    const mat = new T.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const nova = new T.LineSegments(geo, mat), velha = grade;
+    cena.add(nova); grade = nova;
+    tween(0.4, x => { mat.opacity = x; });
+    if (velha) tween(0.4, x => { velha.material.opacity = 1 - x; }).then(() => { cena.remove(velha); velha.geometry.dispose(); velha.material.dispose(); });
+  }
+
+  // ---------- câmera ----------
+  const visao = { alvo: new T.Vector3(), alvoDes: new T.Vector3(), az: 0.55, el: 0.62, elDes: null, dist: 20, zoom: 0.5, zoomDes: null, ext: 2, giro: true };
+  function enquadrar() {
+    if (focoFim) return;
+    const c = new T.Vector3();
+    let n = 0;
+    estado.cel.forEach((_, k) => { c.add(pos(k, 0)); n++; });
+    if (n) c.multiplyScalar(1 / n);
+    let ext = 1;
+    estado.cel.forEach((_, k) => { ext = Math.max(ext, pos(k, 0).distanceTo(c) + 1); });
+    visao.alvoDes.copy(c); visao.ext = ext;
+  }
+  function atualizarCamera(dt) {
+    const k = 1 - Math.exp(-dt * 3.5);
+    visao.alvo.lerp(visao.alvoDes, k);
+    const tela = Math.max(1, 1.1 / cam.aspect);
+    visao.dist += ((11 + visao.ext * 2.2) * visao.zoom * tela - visao.dist) * k;
+    if (visao.giro) visao.az += dt * 0.06;
+    if (visao.elDes !== null) { visao.el += (visao.elDes - visao.el) * k; if (Math.abs(visao.elDes - visao.el) < 0.005) visao.elDes = null; }
+    if (visao.zoomDes !== null) { visao.zoom += (visao.zoomDes - visao.zoom) * k; if (Math.abs(visao.zoomDes - visao.zoom) < 0.005) visao.zoomDes = null; }
+    const ce = Math.cos(visao.el), a = visao.alvo;
+    cam.position.set(a.x + visao.dist * ce * Math.sin(visao.az), visao.dist * Math.sin(visao.el), a.z + visao.dist * ce * Math.cos(visao.az));
+    cam.lookAt(a);
+    luzSol.position.set(a.x + 9, 22, a.z + 7); luzSol.target.position.copy(a);
+    luzContra.position.set(a.x - 10, 8, a.z - 12); luzContra.target.position.copy(a);
+    mesa.position.x = a.x; mesa.position.z = a.z;
+  }
+  function redimensionar() {
+    render.setSize(window.innerWidth, window.innerHeight, false);
+    cam.aspect = window.innerWidth / window.innerHeight;
+    cam.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', redimensionar);
+  redimensionar();
+
+  // ---------- marcadores de destino ----------
+  const grupoMarc = new T.Group();
+  cena.add(grupoMarc);
+  const matMarc = {
+    fundo: new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false }),
+    aro: new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false })
+  };
+  let marcOpac = 0, marcDes = 0;
+  function mostrarMarcadores() {
+    grupoMarc.clear();
+    matMarc.fundo.color.setHex(JOG[estado.vez].brilho);
+    matMarc.aro.color.setHex(JOG[estado.vez].brilho);
+    alvos.forEach((a, k) => {
+      const pilha = estado.cel.get(k), m = new T.Group();
+      const fundo = new T.Mesh(GEO.marcFundo, matMarc.fundo);
+      fundo.userData.alvo = k;
+      m.add(fundo, new T.Mesh(GEO.marcAro, matMarc.aro));
+      m.position.copy(pos(k, a.nivel !== undefined ? a.nivel : pilha ? pilha.length : 0));
+      m.position.y += 0.035;
+      m.userData.k = k;
+      grupoMarc.add(m);
+    });
+    marcOpac = 0; marcDes = 1;
+  }
+  const anelHover = new T.Mesh(GEO.hoverAro, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  cena.add(anelHover);
+  function atualizarMarcadores(t, dt) {
+    marcOpac += (marcDes - marcOpac) * (1 - Math.exp(-dt * 14));
+    if (marcDes === 0 && marcOpac < 0.02 && grupoMarc.children.length) grupoMarc.clear();
+    const pulso = 0.7 + Math.sin(t * 4.2) * 0.3;
+    matMarc.fundo.opacity = marcOpac * 0.26 * pulso;
+    matMarc.aro.opacity = marcOpac * 0.95;
+    for (const m of grupoMarc.children) {
+      const des = m.userData.k === hoverK ? 1.13 : 1;
+      m.scale.x += (des - m.scale.x) * 0.3; m.scale.z = m.scale.x;
+    }
+    // aro branco em volta da peça sob o mouse
+    const o = hoverK !== null && !alvos.has(hoverK) ? pecaDoTopo(hoverK) : null;
+    const des = o ? 0.5 : 0;
+    anelHover.material.opacity += (des - anelHover.material.opacity) * 0.25;
+    if (o) anelHover.position.set(o.g.position.x, 0.02, o.g.position.z);
+  }
+  const pecaDoTopo = k => { const p = R.topo(estado, k); return p ? pecas.get(p.id) : null; };
+
+  // ---------- seleção ----------
+  function levantar(k, sim) {
+    const o = pecaDoTopo(k);
+    if (!o) return;
+    const alvo = pos(o.k, o.nivel);
+    if (sim) alvo.y += 0.3;
+    irPara(o, alvo, 0.16);
+  }
+  function tremer(k) {
+    const o = pecaDoTopo(k);
+    if (!o) return;
+    const v = ++o.ver, base = pos(o.k, o.nivel);
+    tween(0.34, x => { if (o.ver === v) o.g.position.x = base.x + Math.sin(x * Math.PI * 5) * 0.07 * (1 - x); }, facil.lin);
+  }
+  function limparSelecao() {
+    if (sel && (sel.tipo === 'peca' || sel.tipo === 'leva' || sel.tipo === 'poe')) levantar(sel.k, false);
+    if (sel && sel.x !== undefined) levantar(sel.x, false);
+    sel = null; alvos = new Map(); marcDes = 0; hoverK = null;
+    atualizarHUD();
+  }
+  function selecionarMao(t) {
+    if (ocupado || !jogoAtivo || estado.fim !== null || travado()) return;
+    const c = estado.vez;
+    if (estado.mao[c][t] <= 0) return;
+    if (sel && sel.tipo === 'mao' && sel.t === t && !(t === 'S' && obrigaSol())) { limparSelecao(); return; }
+    if (obrigaSol() && t !== 'S') { avisar(preencher(estado.sois[c].length ? 'Agora é obrigatório colocar {o:S} segund{o:S} {S} do time.' : 'Esta é a sua 4ª jogada: {o:S} {S} tem que entrar agora.')); som('erro'); return; }
+    if (t === 'S' && R.solProibido(estado, c)) { avisar(preencher('{O:S} {S} não pode ser a sua primeira peça. Coloque outro bicho antes.')); som('erro'); return; }
+    const locais = R.locaisPor(estado, c);
+    if (!locais.length) { avisar('Não há espaço livre para colocar bichos agora.'); som('erro'); return; }
+    limparSelecao();
+    sel = { tipo: 'mao', t };
+    alvos = new Map(locais.map(k => [k, { tipo: 'por', t, para: k }]));
+    mostrarMarcadores(); atualizarHUD(); som('sel');
+  }
+  function selecionarPeca(k) {
+    const c = estado.vez;
+    if (obrigaSol()) { avisar(preencher(estado.sois[c].length ? 'Agora é obrigatório colocar {o:S} segund{o:S} {S} do time.' : 'Esta é a sua 4ª jogada: {o:S} {S} tem que entrar agora.')); return; }
+    const art = R.articulacoes(estado), motivo = R.motivoPreso(estado, k, art);
+    const movs = R.movimentos(estado, k, art);
+    limparSelecao();
+    if (!movs.length) {
+      sel = { tipo: 'ver', k };
+      avisar(MOTIVO[motivo] || 'Essa peça não tem para onde ir agora.');
+      tremer(k); som('erro'); atualizarHUD();
+      return;
+    }
+    sel = { tipo: 'peca', k, movs, leva: movs.some(m => m.leva !== undefined) };
+    alvos = new Map();
+    for (const m of movs) {
+      if (m.leva === undefined) alvos.set(m.para, { tipo: 'mover', de: k, para: m.para });
+      else alvos.set(m.leva, { tipo: 'etapa', x: m.leva });
+    }
+    levantar(k, true); mostrarMarcadores(); atualizarHUD(); som('sel');
+  }
+  // Tatuzinho: escolhe a peça vizinha, depois onde ela fica em volta dele
+  function etapa(a) {
+    const s = sel, k = s.k;
+    sel = { tipo: 'leva', k, x: a.x, movs: s.movs };
+    alvos = new Map();
+    for (const m of s.movs) if (m.leva === a.x) alvos.set(m.poe, Object.assign({ tipo: 'mover', de: k, nivel: 0 }, m));
+    levantar(a.x, true);
+    mostrarMarcadores(); atualizarHUD(); som('sel');
+  }
+
+  // ---------- clique e mouse ----------
+  const raio = new T.Raycaster(), ponto = new T.Vector2();
+  function apontar(x, y) {
+    const r = canvas.getBoundingClientRect();
+    ponto.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    raio.setFromCamera(ponto, cam);
+    const objs = [];
+    cena.updateMatrixWorld();
+    if (alvos.size) for (const m of grupoMarc.children) objs.push(m.children[0]);
+    pecas.forEach(o => objs.push(o.corpo));
+    // marcação tem prioridade: a peça levantada não pode tapar o destino
+    const hits = raio.intersectObjects(objs, false);
+    const hit = hits.find(x => x.object.userData.alvo !== undefined) || hits[0];
+    if (!hit) return null;
+    const ud = hit.object.userData;
+    if (ud.alvo !== undefined) return { k: ud.alvo };
+    const o = pecas.get(ud.id);
+    return o ? { k: o.k, peca: true } : null;
+  }
+  const podeJogar = () => jogoAtivo && !ocupado && estado.fim === null && !travado();
+
+  function clique(x, y) {
+    const h = apontar(x, y);
+    if (!podeJogar()) {
+      // fora da vez ainda dá para consultar uma peça
+      if (h && h.peca && jogoAtivo) { sel = { tipo: 'ver', k: h.k }; atualizarHUD(); } else if (sel && sel.tipo === 'ver') { sel = null; atualizarHUD(); }
+      return;
+    }
+    if (h && alvos.has(h.k) && !(sel.tipo === 'peca' && sel.k === h.k)) {
+      const a = alvos.get(h.k);
+      if (a.tipo === 'etapa') etapa(a); else jogar(a);
+      return;
+    }
+    if (h && h.peca) {
+      if (sel && sel.tipo === 'peca' && sel.k === h.k) { limparSelecao(); return; }
+      const p = R.topo(estado, h.k);
+      if (R.dono(estado, p) === estado.vez) { selecionarPeca(h.k); return; }
+      limparSelecao();
+      sel = { tipo: 'ver', k: h.k };
+      atualizarHUD();
+      return;
+    }
+    // a peça principal obrigatória fica sempre selecionada
+    if (sel && sel.tipo === 'mao' && sel.t === 'S' && obrigaSol()) return;
+    limparSelecao();
+  }
+  function passarMouse(x, y) {
+    let k = null;
+    if (podeJogar()) {
+      const h = apontar(x, y);
+      if (h) {
+        if (alvos.has(h.k)) k = h.k;
+        else if (h.peca) { const p = R.topo(estado, h.k); if (p && R.dono(estado, p) === estado.vez) k = h.k; }
+      }
+    }
+    hoverK = k;
+    canvas.style.cursor = k !== null ? 'pointer' : '';
+  }
+
+  const pont = new Map();
+  let arrasto = null, pinca = 0;
+  const distPont = () => { const v = [...pont.values()]; return Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y); };
+  const zoom = f => { visao.zoomDes = null; visao.zoom = limitar(visao.zoom * f, 0.45, 2.6); };
+  canvas.addEventListener('pointerdown', ev => {
+    try { canvas.setPointerCapture(ev.pointerId); } catch (err) { /* ponteiro sintético */ }
+    pont.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pont.size === 1) arrasto = { x0: ev.clientX, y0: ev.clientY, x: ev.clientX, y: ev.clientY, moveu: false, botao: ev.button };
+    else { arrasto = null; pinca = pont.size === 2 ? distPont() : 0; }
+  });
+  canvas.addEventListener('pointermove', ev => {
+    const p = pont.get(ev.pointerId);
+    if (p) { p.x = ev.clientX; p.y = ev.clientY; }
+    if (pont.size === 2) {
+      const d = distPont();
+      if (pinca > 0 && d > 0) zoom(pinca / d);
+      pinca = d;
+      return;
+    }
+    if (arrasto && p) {
+      if (!arrasto.moveu && Math.hypot(ev.clientX - arrasto.x0, ev.clientY - arrasto.y0) > 6) arrasto.moveu = true;
+      if (arrasto.moveu) {
+        visao.az -= (ev.clientX - arrasto.x) * 0.006;
+        visao.el = limitar(visao.el + (ev.clientY - arrasto.y) * 0.005, 0.38, 1.5);
+        visao.giro = false; visao.elDes = null;
+      }
+      arrasto.x = ev.clientX; arrasto.y = ev.clientY;
+      return;
+    }
+    if (ev.pointerType === 'mouse') passarMouse(ev.clientX, ev.clientY);
+  });
+  const soltar = ev => {
+    const era = arrasto;
+    pont.delete(ev.pointerId);
+    if (pont.size < 2) pinca = 0;
+    if (pont.size === 0) {
+      arrasto = null;
+      if (era && !era.moveu && era.botao === 0 && ev.type === 'pointerup') clique(ev.clientX, ev.clientY);
+    }
+  };
+  canvas.addEventListener('pointerup', soltar);
+  canvas.addEventListener('pointercancel', soltar);
+  canvas.addEventListener('pointerleave', () => { hoverK = null; });
+  canvas.addEventListener('wheel', ev => { ev.preventDefault(); zoom(Math.pow(1.0014, ev.deltaY)); }, { passive: false });
+  canvas.addEventListener('contextmenu', ev => ev.preventDefault());
+
+  // ---------- som ----------
+  let actx = null, somLigado = true;
+  try { somLigado = localStorage.getItem('hexastra.som') !== '0'; } catch (err) { /* sem armazenamento */ }
+  // o navegador só libera áudio depois do primeiro clique ou tecla
+  let houveGesto = false;
+  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { houveGesto = true; }, { capture: true });
+  function som(tipo) {
+    if (!somLigado || RAPIDO || !houveGesto) return;
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); } catch (err) { return; }
+    if (actx.state === 'suspended') actx.resume();
+    const t0 = actx.currentTime;
+    const nota = (freq, dur, vol, onda, atraso) => {
+      const o = actx.createOscillator(), g = actx.createGain(), t = t0 + (atraso || 0);
+      o.type = onda || 'sine'; o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(actx.destination);
+      o.start(t); o.stop(t + dur + 0.03);
+    };
+    if (tipo === 'sel') nota(720, 0.09, 0.04);
+    else if (tipo === 'por') { nota(196, 0.22, 0.13, 'triangle'); nota(392, 0.16, 0.05, 'sine', 0.03); }
+    else if (tipo === 'mover') { nota(294, 0.16, 0.09, 'triangle'); nota(440, 0.12, 0.04, 'sine', 0.06); }
+    else if (tipo === 'erro') nota(130, 0.16, 0.07, 'sawtooth');
+    else if (tipo === 'vitoria') [523, 659, 784, 1047].forEach((f, i) => nota(f, 0.6, 0.08, 'sine', i * 0.13));
+    else if (tipo === 'empate') [440, 392, 349].forEach((f, i) => nota(f, 0.5, 0.07, 'sine', i * 0.16));
+  }
+
+  // ---------- interface ----------
+  const icone = (t, c) => `<img class="ic" src="${iconeURL(t, c)}" alt="">`;
+  function montarMaos() {
+    const caixa = $('#maos');
+    caixa.innerHTML = '';
+    document.body.classList.toggle('multi', estado.n > 2);
+    for (let c = 0; c < estado.n; c++) {
+      const el = document.createElement('aside');
+      el.className = 'mao vidro'; el.id = 'mao' + c;
+      el.style.setProperty('--c', JOG[c].css);
+      el.innerHTML = `<div class="cab"><i></i><span>${nomeLado(c)}</span><small></small></div><div class="lista">` +
+        R.ORDEM.map(t => `<button class="astro" data-t="${t}" title="${INFO[t].nome}">${icone(t, c)}<span class="nome">${INFO[t].nome}</span><span class="qtd"></span></button>`).join('') + '</div>';
+      el.querySelectorAll('.astro').forEach(b => {
+        b.addEventListener('click', () => { if (c === estado.vez) selecionarMao(b.dataset.t); });
+        b.addEventListener('mouseenter', () => { cartaoHover = { t: b.dataset.t, c }; atualizarCartao(); });
+        b.addEventListener('mouseleave', () => { cartaoHover = null; atualizarCartao(); });
+      });
+      caixa.appendChild(el);
+    }
+  }
+  function rotuloMao(c) {
+    if (!estado.vivo[c]) return 'eliminado';
+    if (cfg.modo === 'demo') return 'computador';
+    if (online()) return c === cfg.lado ? 'você' : 'adversário';
+    if (cfg.modo !== 'cpu') return '';
+    if (duplas()) return c === cfg.lado % 2 ? 'você + computador' : 'computador';
+    return c === cfg.lado ? 'você' : 'computador';
+  }
+  function atualizarCartao() {
+    let t = null, c = 0;
+    if (cartaoHover) { t = cartaoHover.t; c = cartaoHover.c; }
+    else if (sel && sel.tipo === 'mao') { t = sel.t; c = estado.vez; }
+    else if (sel) { const p = R.topo(estado, sel.k); if (p) { t = p.t; c = p.t === 'X' ? R.NEUTRO : p.c; } }
+    const el = $('#cartao');
+    el.classList.toggle('oculto', !t || !jogoAtivo);
+    if (!t) return;
+    const morto = c < R.NEUTRO && !estado.vivo[c];
+    el.style.setProperty('--cc', morto ? '#8a8796' : JOG[c].css);
+    $('#cIc').src = t === 'X' ? '' : iconeURL(t, c < R.NEUTRO ? c : 0);
+    $('#cNome').textContent = INFO[t].nome + (c < R.NEUTRO ? ' · ' + nomeLado(c) + (morto ? ' (peça morta)' : '') : '');
+    $('#cTxt').textContent = INFO[t].txt;
+  }
+  function atualizarHUD() {
+    document.body.classList.toggle('em-jogo', jogoAtivo);
+    const v = estado.vez, fim = estado.fim !== null, humano = podeJogar();
+    document.body.dataset.vez = fim && estado.fim >= 0 ? estado.fim : v;
+    let nome = 'Hexastra', dica = '';
+    const quem = nomeAssento(R.assento(estado));
+    if (jogoAtivo && fim) nome = 'Fim de jogo';
+    else if (jogoAtivo) {
+      nome = 'Vez de ' + quem;
+      if (travado()) dica = quem + ' está pensando…';
+      else if (sel && sel.tipo === 'mao') dica = sel.t === 'S' && obrigaSol() ? preencher(estado.sois[v].length ? 'Coloque {o:S} segund{o:S} {S} do time' : '4ª jogada: coloque {o:S} {seu:S} {S}') : 'Escolha onde colocar: ' + INFO[sel.t].nome;
+      else if (sel && sel.tipo === 'peca') dica = sel.leva ? 'Escolha para onde mover, ou clique numa peça marcada para mudá-la de lugar' : 'Escolha para onde mover';
+      else if (sel && sel.tipo === 'leva') dica = preencher('Escolha onde deixar a peça, em volta {do:' + R.topo(estado, sel.k).t + '} {' + R.topo(estado, sel.k).t + '}');
+      else if (humano) dica = 'Coloque um bicho novo ou mova um dos seus';
+    }
+    $('#vezNome').textContent = nome;
+    $('#vezDica').textContent = dica;
+    for (let c = 0; c < estado.n; c++) {
+      const el = $('#mao' + c);
+      if (!el) continue;
+      el.classList.toggle('ativa', jogoAtivo && !fim && c === v);
+      el.classList.toggle('fora', !estado.vivo[c]);
+      el.querySelector('small').textContent = rotuloMao(c);
+      el.querySelectorAll('.astro').forEach(b => {
+        const t = b.dataset.t, n = estado.mao[c][t];
+        b.querySelector('.qtd').textContent = '×' + n;
+        b.classList.toggle('vazio', n === 0);
+        b.classList.toggle('sel', !!sel && sel.tipo === 'mao' && sel.t === t && c === v);
+        b.disabled = !(humano && c === v && n > 0);
+      });
+    }
+    $('#bDesfazer').disabled = !humano || !historico.length || online();
+    atualizarCartao();
+  }
+  let relogioAviso = 0;
+  function avisar(txt) {
+    const el = $('#aviso');
+    el.textContent = txt;
+    el.classList.add('ver');
+    clearTimeout(relogioAviso);
+    relogioAviso = setTimeout(() => el.classList.remove('ver'), 2600);
+  }
+  const abrir = id => $(id).classList.remove('oculto');
+  const fechar = id => $(id).classList.add('oculto');
+
+  // ---------- movimento animado ----------
+  async function animarMovimento(a) {
+    // Tatuzinho parado: só a peça vizinha pula para o outro lado dele
+    if (a.leva !== undefined && a.para === a.de) {
+      const o2 = pecaDoTopo(a.leva), v2 = ++o2.ver, A = o2.g.position.clone(), B = pos(a.poe, 0);
+      som('mover');
+      await tween(0.55, x => {
+        if (o2.ver !== v2) return;
+        o2.g.position.lerpVectors(A, B, x);
+        o2.g.position.y += Math.sin(x * Math.PI) * 0.9;
+      }, facil.io);
+      o2.g.position.copy(B); o2.k = a.poe; o2.nivel = 0;
+      return;
+    }
+    const o = pecaDoTopo(a.de), t = o.p.t;
+    const dest = estado.cel.get(a.para), nivelFim = dest ? dest.length : 0;
+    const ini = o.g.position.clone(), fim = pos(a.para, nivelFim);
+    const v = ++o.ver, salto = ini.distanceTo(fim);
+    const arco = (dur, alt) => tween(dur, x => {
+      if (o.ver !== v) return;
+      o.g.position.lerpVectors(ini, fim, x);
+      o.g.position.y += Math.sin(x * Math.PI) * alt;
+    }, facil.io);
+    som('mover');
+    // peça levada vai junto, em arco
+    let levada = null;
+    if (a.leva !== undefined) {
+      const o2 = pecaDoTopo(a.leva), v2 = ++o2.ver, n2 = a.poe === a.para ? 1 : 0, A = o2.g.position.clone(), B = pos(a.poe, n2);
+      levada = tween(0.55, x => {
+        if (o2.ver !== v2) return;
+        o2.g.position.lerpVectors(A, B, x);
+        o2.g.position.y += Math.sin(x * Math.PI) * 0.9;
+      }, facil.io).then(() => { o2.k = a.poe; o2.nivel = n2; });
+    }
+    let cam = null;
+    if (o.nivel === 0 && nivelFim === 0 && salto > 1.8 && (t === 'F' || t === 'E' || t === 'M')) cam = R.caminho(estado, a.de, a.para, t === 'E' ? 3 : 0);
+    if (cam && cam.length > 2) {
+      // anda casa a casa pela borda do ninho
+      const P = cam.map(k => pos(k, 0));
+      P[0] = ini;
+      for (let i = 1; i < P.length; i++) {
+        const A = P[i - 1], B = P[i];
+        await tween(0.16, x => { if (o.ver !== v) return; o.g.position.lerpVectors(A, B, x); o.g.position.y += Math.sin(x * Math.PI) * 0.08; }, facil.lin);
+      }
+    } else {
+      const alt = t === 'L' ? 1.4 : t === 'J' ? 1.1 : t === 'G' ? 0.5 + salto * 0.12 : t === 'C' ? 0.4 : 0.22;
+      await arco(limitar(0.3 + salto * 0.06, 0.32, 0.85), alt);
+    }
+    if (levada) await levada;
+    o.g.position.copy(fim);
+    o.k = a.para; o.nivel = nivelFim;
+  }
+
+  // ---------- fluxo da partida ----------
+  const foto = () => ({ estado: R.clonar(estado), vistas: new Map(vistas), passes });
+
+  async function executar(a) {
+    ocupado = true;
+    limparSelecao();
+    if (a.tipo === 'mover') await animarMovimento(a); else som('por');
+    const vivosAntes = estado.vivo.slice();
+    R.aplicar(estado, a);
+    const caidos = vivosAntes.map((v, c) => (v && !estado.vivo[c] ? c : -1)).filter(c => c >= 0);
+    if (caidos.length && estado.fim === null) {
+      som('empate');
+      avisar(caidos.map(nomeLado).join(' e ') + (caidos.length > 1 ? ' foram eliminados!' : ' foi eliminado!') + ' As peças viram peças mortas.');
+      await Promise.all(caidos.map(c => eclipsar(c, false)));
+    }
+    const s = R.assinatura(estado), n = (vistas.get(s) || 0) + 1;
+    vistas.set(s, n);
+    if (n >= 3 && estado.fim === null) { estado.fim = R.EMPATE; motivoEmpate = 'A mesma posição se repetiu 3 vezes.'; }
+    sincronizar();
+    atualizarHUD();
+    if (a.tipo === 'por') await espera(0.5);
+  }
+
+  async function jogar(a) {
+    const id = partida;
+    historico.push(foto());
+    if (online()) enviar({ t: 'acao', a });
+    await executar(a);
+    if (id === partida) proximoTurno();
+  }
+
+  async function proximoTurno() {
+    const id = partida;
+    if (estado.fim !== null) return encerrar();
+    const lista = R.acoes(estado);
+    if (lista[0].tipo === 'passar') {
+      if (++passes >= estado.vivo.filter(Boolean).length) { estado.fim = R.EMPATE; motivoEmpate = 'Ninguém tem mais jogadas.'; return encerrar(); }
+      ocupado = true; atualizarHUD();
+      avisar(nomeAssento(R.assento(estado)) + ' não tem jogadas e passa a vez.');
+      await espera(1.3);
+      if (id !== partida) return;
+      R.aplicar(estado, lista[0]);
+      return proximoTurno();
+    }
+    passes = 0;
+    if (remoto()) {
+      ocupado = true; atualizarHUD();
+      if (!filaRemota.length) await new Promise(res => { esperandoRemoto = res; });
+      if (id !== partida) return;
+      await executar(filaRemota.shift());
+      if (id === partida) proximoTurno();
+      return;
+    }
+    if (ehCPU()) {
+      ocupado = true; atualizarHUD();
+      const t0 = performance.now();
+      const a = await IA.escolher(R.clonar(estado), cfg.nivel, vistas);
+      if (id !== partida || !a) return;
+      await espera(0.55 - (performance.now() - t0) / 1000);
+      if (id !== partida) return;
+      await executar(a);
+      if (id === partida) proximoTurno();
+      return;
+    }
+    ocupado = false;
+    atualizarHUD();
+    if (obrigaSol()) selecionarMao('S');
+  }
+
+  function desfazerJogada() {
+    if (!podeJogar() || !historico.length || online()) return;
+    limparSelecao();
+    const f = historico.pop();
+    estado = f.estado; vistas = f.vistas; passes = f.passes;
+    sincronizar();
+    proximoTurno();
+  }
+
+  // a peça principal cercada apaga e os vizinhos pulam em onda
+  async function eclipsar(c, focar) {
+    const k = estado.sois[c].find(x => R.cercado(estado, x));
+    if (k === undefined) return;
+    if (focar) { focoFim = true; visao.alvoDes.copy(pos(k, 0)); visao.ext = 2.8; }
+    const sol = pecas.get(estado.cel.get(k).find(p => p.t === 'S').id), pt = sol.fig.userData.partes;
+    const ondas = R.VIZ.map((d, i) => {
+      const o = pecaDoTopo(k + d);
+      if (!o) return null;
+      const y0 = o.nivel * ALT, v0 = o.ver;
+      return tween(0.9, x => { if (o.ver !== v0) return; const t = limitar(x * 1.9 - i * 0.15, 0, 1); o.g.position.y = y0 + Math.sin(t * Math.PI) * 0.5; }, facil.lin);
+    });
+    const escuro = new T.Color(0x14111d), preto = new T.Color(0);
+    // modelo próprio não tem a luz do padrão: só a onda
+    if (pt) await tween(1.4, x => {
+      pt.m.color.lerpColors(pt.cor, escuro, x);
+      pt.m.emissive.lerpColors(pt.em, preto, x);
+      pt.halo.material.opacity = pt.opac * (1 - x);
+    });
+    await Promise.all(ondas);
+  }
+
+  async function encerrar() {
+    const id = partida, f = estado.fim;
+    ocupado = true;
+    limparSelecao();
+    const cercados = estado.modo === 'todos' ? [] : [0, 1].filter(c => R.solCercado(estado, c));
+    som(f === R.EMPATE ? 'empate' : 'vitoria');
+    await Promise.all(cercados.map(c => eclipsar(c, cercados.length === 1)));
+    await espera(0.4);
+    if (id !== partida) return;
+    const meuLado = cfg.modo === 'cpu' || online() ? (duplas() ? cfg.lado % 2 : cfg.lado) : null;
+    let titulo, texto;
+    if (f === R.EMPATE) {
+      titulo = 'Empate';
+      texto = cercados.length === 2 ? preencher('{S+} dos dois lados foram cercad{o:S}s na mesma jogada.') : motivoEmpate || 'Os últimos jogadores foram eliminados na mesma jogada.';
+    } else if (estado.modo === 'todos') {
+      titulo = meuLado === null ? JOG[f].nome + ' venceu!' : f === meuLado ? 'Vitória!' : 'Derrota…';
+      texto = (meuLado !== null && f === meuLado ? 'Você foi o último' : JOG[f].nome + ' foi o último') + preencher(' com {o:S} {S} livre.');
+    } else {
+      const perdedor = 1 - f;
+      if (meuLado === null) { titulo = nomeLado(f) + ' venceu!'; texto = preencher(duplas() ? '{O:S} {S} do ' + nomeLado(perdedor) : '{O:S} {S} de ' + JOG[perdedor].nome) + preencher(' foi cercad{o:S} pelos 6 lados.'); }
+      else if (f === meuLado) { titulo = 'Vitória!'; texto = preencher('Você cercou ' + (duplas() ? '{um:S} {S} do ' + nomeLado(perdedor) : '{o:S} {S} de ' + JOG[perdedor].nome) + ' pelos 6 lados.'); }
+      else { titulo = 'Derrota…'; texto = preencher(duplas() ? '{O:S} {S} do seu time foi cercad{o:S} pelos 6 lados.' : JOG[f].nome + ' cercou {o:S} {seu:S} {S} pelos 6 lados.'); }
+    }
+    $('#fimTitulo').textContent = titulo;
+    $('#fimTitulo').style.color = f === R.EMPATE ? '' : JOG[f].css;
+    $('#fimTexto').textContent = texto;
+    abrir('#mFim');
+  }
+
+  function iniciar() {
+    partida++;
+    estado = R.novoEstado(cfg.jogo, cfg.lados);
+    montarMaos();
+    historico = []; vistas = new Map(); passes = 0; motivoEmpate = '';
+    filaRemota.length = 0; esperandoRemoto = null;
+    sel = null; alvos = new Map(); marcDes = 0; focoFim = false;
+    jogoAtivo = true; ocupado = true;
+    if (visao.giro) { visao.giro = false; visao.elDes = 0.92; }
+    visao.zoomDes = 1;
+    limparPecas();
+    sincronizar();
+    fechar('#mInicio'); fechar('#mFim'); fechar('#mRegras');
+    $('#bVoltar').classList.remove('oculto-b');
+    atualizarHUD();
+    proximoTurno();
+  }
+
+  // ---------- botões e teclado ----------
+  function segmento(id, aoMudar) {
+    const el = $(id);
+    el.addEventListener('click', ev => {
+      const b = ev.target.closest('button');
+      if (!b) return;
+      el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      aoMudar(b.dataset.v);
+    });
+  }
+  const menu = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel: 'normal', lado: 0 };
+  const DICA_JOGO = {
+    duelo: 'Um contra um.',
+    duplas: preencher('Dois times de 2, peças em dobro e 2 {S+} por time. Basta {um:S} {S} cercad{o:S} para o time perder.') + ' Ordem: Aurora 1, Crepúsculo 1, Aurora 2, Crepúsculo 2. Parceiros não combinam jogadas.',
+    todos: preencher('Cada um por si. Quem tiver {o:S} {S} cercad{o:S} sai e as peças dele ficam na mesa como peças mortas. Vence o último com {o:S} {S} livre.')
+  };
+  function ajustarMenu() {
+    $('#gLados').classList.toggle('oculto-b', menu.jogo !== 'todos');
+    $('#gNivel').classList.toggle('off', menu.modo === '2p' || menu.modo === 'online');
+    $('#gOnline').classList.toggle('oculto-b', menu.modo !== 'online');
+    $('#gJogo').classList.toggle('off', menu.modo === 'online');
+    if (menu.modo === 'online' && menu.jogo !== 'duelo') { menu.jogo = 'duelo'; marcarSeg('#segJogo', 'duelo'); $('#gLados').classList.add('oculto-b'); $('#dicaJogo').textContent = DICA_JOGO.duelo; }
+    $('#gLado').classList.toggle('off', menu.modo !== 'cpu');
+    $('#dicaJogo').textContent = DICA_JOGO[menu.jogo];
+    const n = menu.jogo === 'todos' ? menu.lados : 2;
+    if (menu.lado >= n) menu.lado = 0;
+    const nomes = menu.jogo === 'duplas' ? ['Time Aurora', 'Time Crepúsculo'] : JOG.slice(0, n).map(j => j.nome);
+    $('#segLado').innerHTML = nomes.map((x, i) => `<button data-v="${i}" class="${i === menu.lado ? 'on' : ''}">${x}${i === 0 ? ' (começa)' : ''}</button>`).join('');
+    $('#bJogar').textContent = menu.modo === 'demo' ? 'Assistir' : menu.modo === 'online' ? 'Criar sala' : 'Jogar';
+  }
+  segmento('#segJogo', v => { menu.jogo = v; ajustarMenu(); });
+  segmento('#segLados', v => { menu.lados = Number(v); ajustarMenu(); });
+  segmento('#segModo', v => { menu.modo = v; ajustarMenu(); });
+  segmento('#segNivel', v => { menu.nivel = v; });
+  segmento('#segLado', v => { menu.lado = Number(v); });
+  $('#bJogar').addEventListener('click', () => {
+    som('sel');
+    if (menu.modo === 'online') { criarSala(); return; }
+    sairOnline();
+    cfg = Object.assign({}, menu); iniciar();
+  });
+  $('#bComo').addEventListener('click', () => abrir('#mRegras'));
+  $('#bVoltar').addEventListener('click', () => fechar('#mInicio'));
+  $('#bRegras').addEventListener('click', () => abrir('#mRegras'));
+  $('#bFecharRegras').addEventListener('click', () => fechar('#mRegras'));
+  $('#bMenu').addEventListener('click', () => abrir('#mInicio'));
+  $('#bDesfazer').addEventListener('click', desfazerJogada);
+  $('#bDeNovo').addEventListener('click', () => { if (online()) enviar({ t: 'novo' }); iniciar(); });
+  $('#bVerMesa').addEventListener('click', () => fechar('#mFim'));
+  $('#bFimMenu').addEventListener('click', () => { fechar('#mFim'); abrir('#mInicio'); });
+  const rotuloSom = () => { $('#bSom').textContent = 'Som: ' + (somLigado ? 'ligado' : 'desligado'); };
+  $('#bSom').addEventListener('click', () => {
+    somLigado = !somLigado;
+    try { localStorage.setItem('hexastra.som', somLigado ? '1' : '0'); } catch (err) { /* sem armazenamento */ }
+    rotuloSom(); som('sel');
+  });
+  rotuloSom();
+  document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', ev => {
+    if (ev.target !== m) return;
+    if (m.id === 'mRegras' || (m.id === 'mInicio' && jogoAtivo)) m.classList.add('oculto');
+  }));
+  window.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') {
+      if (!$('#mRegras').classList.contains('oculto')) fechar('#mRegras');
+      else if (jogoAtivo && !$('#mInicio').classList.contains('oculto')) fechar('#mInicio');
+      else if (sel && !(sel.tipo === 'mao' && sel.t === 'S' && obrigaSol())) limparSelecao();
+    } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); desfazerJogada(); }
+  });
+
+  // ---------- online: conexão direta entre os navegadores (PeerJS) ----------
+  const ON = { peer: null, con: null };
+  const filaRemota = [];
+  let esperandoRemoto = null;
+  function marcarSeg(id, v) { $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === v)); }
+  const statusOnline = txt => { $('#onStatus').textContent = txt; };
+  function carregarPeer() {
+    if (window.Peer) return Promise.resolve();
+    return new Promise((ok, erro) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+      s.onload = ok; s.onerror = erro;
+      document.head.appendChild(s);
+    });
+  }
+  function enviar(msg) { if (ON.con && ON.con.open) ON.con.send(msg); }
+  function sairOnline() {
+    if (ON.con) ON.con.close();
+    if (ON.peer) ON.peer.destroy();
+    ON.con = null; ON.peer = null;
+  }
+  function ligarConexao(con) {
+    ON.con = con;
+    con.on('data', receber);
+    con.on('close', () => {
+      if (ON.con !== con) return;
+      ON.con = null;
+      avisar('O outro jogador saiu da partida.');
+      statusOnline('A conexão caiu. Crie uma sala nova para jogar de novo.');
+    });
+  }
+  function receber(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.t === 'inicio') { cfg = { jogo: 'duelo', lados: 2, modo: 'online', nivel: 'normal', lado: 1 }; iniciar(); }
+    else if (msg.t === 'novo' && online()) { fechar('#mFim'); iniciar(); }
+    else if (msg.t === 'acao' && online() && msg.a) {
+      filaRemota.push(msg.a);
+      if (esperandoRemoto) { const f = esperandoRemoto; esperandoRemoto = null; f(); }
+    }
+  }
+  async function criarSala() {
+    statusOnline('Criando a sala…');
+    try { await carregarPeer(); } catch (err) { statusOnline('Não deu para carregar o modo online. Confira a internet.'); return; }
+    sairOnline();
+    const codigo = Math.random().toString(36).slice(2, 7).toUpperCase();
+    const peer = ON.peer = new Peer('hexastra-' + codigo);
+    peer.on('open', () => {
+      $('#onLink').value = location.origin + location.pathname + '?sala=' + codigo;
+      $('#onLinkBox').classList.remove('oculto-b');
+      statusOnline('Mande este link para o outro jogador. Esperando ele entrar…');
+    });
+    peer.on('connection', con => {
+      if (ON.con) { con.close(); return; }
+      con.on('open', () => {
+        ligarConexao(con);
+        cfg = { jogo: 'duelo', lados: 2, modo: 'online', nivel: 'normal', lado: 0 };
+        enviar({ t: 'inicio' });
+        iniciar();
+      });
+    });
+    peer.on('error', err => statusOnline('Erro na sala (' + err.type + '). Tente criar de novo.'));
+  }
+  async function entrarSala(codigo) {
+    menu.modo = 'online'; marcarSeg('#segModo', 'online'); ajustarMenu();
+    $('#bJogar').classList.add('oculto-b');
+    statusOnline('Entrando na sala ' + codigo + '…');
+    try { await carregarPeer(); } catch (err) { statusOnline('Não deu para carregar o modo online. Confira a internet.'); return; }
+    const peer = ON.peer = new Peer();
+    peer.on('open', () => {
+      const con = peer.connect('hexastra-' + codigo, { reliable: true });
+      con.on('open', () => { ligarConexao(con); statusOnline('Conectado! Começando…'); });
+    });
+    peer.on('error', err => statusOnline(err.type === 'peer-unavailable' ? 'Sala não encontrada. Peça um link novo para quem criou.' : 'Erro ao entrar (' + err.type + ').'));
+  }
+  $('#bCopiar').addEventListener('click', () => {
+    const el = $('#onLink');
+    el.select();
+    const ok = () => { $('#bCopiar').textContent = 'Copiado!'; setTimeout(() => { $('#bCopiar').textContent = 'Copiar'; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(el.value).then(ok, () => {}); else { document.execCommand('copy'); ok(); }
+  });
+
+  // ---------- laço principal ----------
+  let ultimo = null, tempo = 0;
+  function quadro(agora) {
+    requestAnimationFrame(quadro);
+    // dt nunca negativo: o relógio do 1º quadro pode vir antes do carregamento
+    const dt = ultimo === null ? 0 : limitar((agora - ultimo) / 1000, 0, 0.05);
+    ultimo = agora; tempo += dt;
+    for (let i = tweens.length - 1; i >= 0; i--) {
+      const w = tweens[i];
+      w.t += dt;
+      const k = Math.min(1, w.t / w.dur);
+      w.fn(w.ease(k));
+      if (k >= 1) { tweens.splice(i, 1); w.res(); }
+    }
+    pecas.forEach(o => o.fig.userData.anim(tempo + o.fase));
+    cena.userData.ceu.rotation.y = tempo * 0.004;
+    atualizarCamera(dt);
+    atualizarMarcadores(tempo, dt);
+    render.render(cena, cam);
+  }
+
+  // ninho de enfeite atrás do menu
+  for (let i = 0; i < 15; i++) {
+    const lista = R.acoes(estado).filter(a => a.tipo === 'por');
+    if (!lista.length) break;
+    R.aplicar(estado, lista[Math.floor(Math.random() * lista.length)]);
+  }
+
+  montarMaos();
+  ajustarMenu();
+  sincronizar();
+  atualizarHUD();
+  requestAnimationFrame(quadro);
+
+  // gancho para testes automáticos
+  window.__hx = {
+    R, pos, cam, visao, pecas, executar,
+    get estado() { return estado; }, get ocupado() { return ocupado; }, get sel() { return sel; }, get alvos() { return alvos; },
+    iniciar: c => { cfg = Object.assign({ jogo: 'duelo', lados: 4, modo: '2p', nivel: 'normal', lado: 0 }, c); iniciar(); },
+    selecionarMao, clique, jogar, desfazerJogada
+  };
+  if (params.has('sala')) entrarSala(params.get('sala').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8));
+  if (params.has('demo')) { cfg = { jogo: params.get('jogo') || 'duelo', lados: Number(params.get('lados') || 4), modo: 'demo', nivel: params.get('demo') || 'normal', lado: 0 }; iniciar(); }
+})();
