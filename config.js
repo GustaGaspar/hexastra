@@ -15,7 +15,7 @@ window.HEXASTRA_CONFIG = {
     S: { nome: 'Abelha-rainha', plural: 'Abelhas-rainhas', feminino: true },
 
     // Anda quantos espaços quiser em volta do ninho.
-    F: { nome: 'Formiga-operária', plural: 'Formigas-operárias', feminino: true },
+    F: { nome: 'Formiga', plural: 'Formigas', feminino: true },
 
     // Salta em linha reta por cima de uma fila de peças.
     G: { nome: 'Gafanhoto', plural: 'Gafanhotos', feminino: false },

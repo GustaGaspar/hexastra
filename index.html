@@ -42,6 +42,13 @@
     transition: opacity .5s, border-color .35s, box-shadow .35s; opacity: 0; pointer-events: none; }
   body.em-jogo .mao { opacity: .62; pointer-events: auto; }
   #vez { transition: opacity .5s; }
+  /* online: confirmar a jogada antes de enviar */
+  #confirmar { display: flex; gap: 8px; justify-content: center; margin-top: 10px; pointer-events: auto; opacity: 1; transition: opacity .3s, transform .3s; }
+  #confirmar.escondido { opacity: 0; transform: translateY(-6px); pointer-events: none; }
+  #confirmar button { padding: 9px 18px; border-radius: 999px; border: 1px solid var(--linha); background: rgba(20, 22, 48, .85); font-size: 14px; font-weight: 600; transition: background .2s, transform .15s; }
+  #confirmar button:hover { background: var(--painel2); }
+  #confirmar button:active { transform: scale(.97); }
+  #bConfirmar { background: var(--cor, #7c8cff) !important; color: #10121f; border-color: transparent !important; }
   body:not(.em-jogo) #vez { opacity: 0; }
   #mao0 { left: 14px; } #mao1 { right: 14px; }
   body.multi .mao { width: 168px; padding: 10px; }
@@ -155,7 +162,7 @@
 
 <header id="topo">
   <div class="marca"><svg><use href="#i-hex"/></svg><span>HEXASTRA</span></div>
-  <div id="vez"><div class="pilula vidro"><i class="ponto"></i><span id="vezNome">Hexastra</span></div><div id="vezDica"></div></div>
+  <div id="vez"><div class="pilula vidro"><i class="ponto"></i><span id="vezNome">Hexastra</span></div><div id="vezDica"></div><div id="confirmar" class="escondido"><button id="bConfirmar">Confirmar jogada</button><button id="bVoltarJogada">Voltar</button></div></div>
   <nav class="acoes vidro">
     <button id="bDesfazer" title="Desfazer a última jogada (Ctrl+Z)" disabled>Desfazer</button>
     <button id="bRegras">Regras</button>

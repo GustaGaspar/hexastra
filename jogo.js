@@ -17,7 +17,7 @@
   ];
   // nomes vêm do config.js (o que faltar usa o padrão)
   const PADRAO = {
-    S: ['Abelha-rainha', 'Abelhas-rainhas', true], F: ['Formiga-operária', 'Formigas-operárias', true], G: ['Gafanhoto', 'Gafanhotos', false],
+    S: ['Abelha-rainha', 'Abelhas-rainhas', true], F: ['Formiga', 'Formigas', true], G: ['Gafanhoto', 'Gafanhotos', false],
     E: ['Aranha', 'Aranhas', true], C: ['Besouro', 'Besouros', false], J: ['Joaninha', 'Joaninhas', true],
     R: ['Tatuzinho', 'Tatuzinhos', false], M: ['Mosquito', 'Mosquitos', false], L: ['Libélula', 'Libélulas', true], B: ['Minhoca', 'Minhocas', true]
   };
@@ -311,6 +311,7 @@
   let cfg = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel: 'normal', lado: 0 };
   let partida = 0, jogoAtivo = false, ocupado = true, passes = 0, motivoEmpate = '';
   let sel = null, alvos = new Map(), historico = [], vistas = new Map();
+  let pendente = null; // online: jogada feita e ainda não confirmada
   let hoverK = null, cartaoHover = null, focoFim = false;
   const pecas = new Map();
   const ehCPU = () => cfg.modo === 'demo' || (cfg.modo === 'cpu' && R.assento(estado) !== cfg.lado);
@@ -769,7 +770,8 @@
     if (jogoAtivo && fim) nome = 'Fim de jogo';
     else if (jogoAtivo) {
       nome = 'Vez de ' + quem;
-      if (travado()) dica = quem + ' está pensando…';
+      if (pendente) { nome = 'Sua jogada'; dica = 'Confirme a jogada ou volte para mudar'; }
+      else if (travado()) dica = quem + ' está pensando…';
       else if (sel && sel.tipo === 'mao') dica = sel.t === 'S' && obrigaSol() ? preencher(estado.sois[v].length ? 'Coloque {o:S} segund{o:S} {S} do time' : '4ª jogada: coloque {o:S} {seu:S} {S}') : 'Escolha onde colocar: ' + INFO[sel.t].nome;
       else if (sel && sel.tipo === 'peca') dica = sel.leva ? 'Escolha para onde mover, ou clique numa peça marcada para mudá-la de lugar' : 'Escolha para onde mover';
       else if (sel && sel.tipo === 'leva') dica = preencher('Escolha onde deixar a peça, em volta {do:' + R.topo(estado, sel.k).t + '} {' + R.topo(estado, sel.k).t + '}');
@@ -792,6 +794,9 @@
       });
     }
     $('#bDesfazer').disabled = !humano || !historico.length || online();
+    $('#bDesfazer').classList.toggle('oculto-b', online());
+    $('#confirmar').classList.toggle('escondido', !pendente);
+    if (online()) $('#confirmar').style.setProperty('--cor', JOG[cfg.lado].css);
     atualizarCartao();
   }
   let relogioAviso = 0;
@@ -884,9 +889,11 @@
   async function jogar(a) {
     const id = partida;
     historico.push(foto());
-    if (online()) enviar({ t: 'acao', a });
     await executar(a);
-    if (id === partida) proximoTurno();
+    if (id !== partida) return;
+    // online: a jogada só vai para o outro jogador depois de confirmar
+    if (online()) { pendente = a; ocupado = true; atualizarHUD(); return; }
+    proximoTurno();
   }
 
   async function proximoTurno() {
@@ -992,7 +999,7 @@
     estado = R.novoEstado(cfg.jogo, cfg.lados);
     montarMaos();
     historico = []; vistas = new Map(); passes = 0; motivoEmpate = '';
-    filaRemota.length = 0; esperandoRemoto = null;
+    filaRemota.length = 0; esperandoRemoto = null; pendente = null;
     sel = null; alvos = new Map(); marcDes = 0; focoFim = false;
     jogoAtivo = true; ocupado = true;
     if (visao.giro) { visao.giro = false; visao.elDes = 0.92; }
@@ -1071,13 +1078,30 @@
       if (!$('#mRegras').classList.contains('oculto')) fechar('#mRegras');
       else if (jogoAtivo && !$('#mInicio').classList.contains('oculto')) fechar('#mInicio');
       else if (sel && !(sel.tipo === 'mao' && sel.t === 'S' && obrigaSol())) limparSelecao();
-    } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); desfazerJogada(); }
+    } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z' && !online()) { ev.preventDefault(); desfazerJogada(); }
   });
 
   // ---------- online: conexão direta entre os navegadores (PeerJS) ----------
   const ON = { peer: null, con: null };
   const filaRemota = [];
   let esperandoRemoto = null;
+  function confirmarJogada() {
+    if (!pendente || !online()) return;
+    enviar({ t: 'acao', a: pendente });
+    pendente = null;
+    som('sel');
+    proximoTurno();
+  }
+  function voltarJogada() {
+    if (!pendente || !historico.length) return;
+    pendente = null;
+    const f = historico.pop();
+    estado = f.estado; vistas = f.vistas; passes = f.passes;
+    sincronizar();
+    proximoTurno();
+  }
+  $('#bConfirmar').addEventListener('click', confirmarJogada);
+  $('#bVoltarJogada').addEventListener('click', voltarJogada);
   function marcarSeg(id, v) { $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === v)); }
   const statusOnline = txt => { $('#onStatus').textContent = txt; };
   function carregarPeer() {
