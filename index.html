@@ -42,6 +42,18 @@
     transition: opacity .5s, border-color .35s, box-shadow .35s; opacity: 0; pointer-events: none; }
   body.em-jogo .mao { opacity: .62; pointer-events: auto; }
   #vez { transition: opacity .5s; }
+  /* online: lista de salas */
+  .campos { display: flex; gap: 6px; margin-bottom: 8px; }
+  .campos input, #entrarBox input { flex: 1; min-width: 0; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--linha); background: rgba(0, 0, 0, .3); color: var(--txt); font: inherit; font-size: 13px; }
+  #entrarBox { margin-top: 8px; }
+  #entrarBox input { border: 0; background: transparent; }
+  .lista-salas { max-height: 168px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+  .lista-salas .sala { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 12px; border-radius: 10px; background: rgba(0, 0, 0, .3); border: 1px solid var(--linha); font-size: 13.5px; animation: surgir .3s ease; }
+  .lista-salas .sala b { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lista-salas .sala button { padding: 6px 12px; border-radius: 8px; border: 0; background: rgba(120, 140, 255, .26); font-size: 13px; }
+  .lista-salas .sala button:hover { background: rgba(120, 140, 255, .4); }
+  .lista-salas .vazia { color: var(--txt2); font-size: 12.5px; margin: 2px 0; }
+  @keyframes surgir { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
   /* online: confirmar a jogada antes de enviar */
   #confirmar { display: flex; gap: 8px; justify-content: center; margin-top: 10px; pointer-events: auto; opacity: 1; transition: opacity .3s, transform .3s; }
   #confirmar.escondido { opacity: 0; transform: translateY(-6px); pointer-events: none; }
@@ -187,9 +199,13 @@
       <div class="seg" id="segLados"><button data-v="3">3</button><button data-v="4" class="on">4</button></div></div>
     <div class="grupo"><label>Quem joga</label>
       <div class="seg" id="segModo"><button data-v="cpu" class="on">Contra o computador</button><button data-v="2p">Todos na mesma tela</button><button data-v="online">Online</button><button data-v="demo">Assistir</button></div></div>
-    <div class="grupo oculto-b" id="gOnline"><label>Sala online</label>
-      <p class="sub" id="onStatus" style="margin:0 0 8px;font-size:12.5px;text-align:left">Crie uma sala e mande o link para o outro jogador. Quem cria joga com Aurora e começa.</p>
-      <div class="seg oculto-b" id="onLinkBox"><input id="onLink" readonly aria-label="Link da sala" style="flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font:inherit;font-size:12.5px;padding:0 8px"><button id="bCopiar" style="flex:0 0 auto">Copiar</button></div></div>
+    <div class="grupo oculto-b" id="gOnline"><label>Criar sala</label>
+      <div class="campos"><input id="onNome" maxlength="24" placeholder="Nome da sala" aria-label="Nome da sala"><input id="onSenha" maxlength="20" type="password" placeholder="Senha (opcional)" aria-label="Senha da sala"></div>
+      <p class="sub" id="onStatus" style="margin:0 0 8px;font-size:12.5px;text-align:left">Quem cria joga com Aurora e começa. A sala aparece na lista abaixo e também tem um link para mandar.</p>
+      <div class="seg oculto-b" id="onLinkBox"><input id="onLink" readonly aria-label="Link da sala" style="flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font:inherit;font-size:12.5px;padding:0 8px"><button id="bCopiar" style="flex:0 0 auto">Copiar</button></div>
+      <label style="margin-top:16px">Salas abertas</label>
+      <div class="lista-salas" id="onLista"><p class="vazia">Procurando salas…</p></div>
+      <div class="seg oculto-b" id="entrarBox"><input id="entrarSenha" maxlength="20" type="password" placeholder="Senha da sala" aria-label="Senha para entrar"><button id="bEntrarSenha" style="flex:0 0 auto">Entrar</button></div></div>
     <div class="grupo" id="gNivel"><label>Dificuldade</label>
       <div class="seg" id="segNivel"><button data-v="facil">Fácil</button><button data-v="normal" class="on">Normal</button><button data-v="dificil">Difícil</button></div></div>
     <div class="grupo" id="gLado"><label>Você joga com</label>
@@ -252,11 +268,11 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=3"></script>
-<script src="lib/three.min.js?v=3"></script>
-<script src="desenhos.js?v=3"></script>
-<script src="regras.js?v=3"></script>
-<script src="ia.js?v=3"></script>
-<script src="jogo.js?v=3"></script>
+<script src="config.js?v=4"></script>
+<script src="lib/three.min.js?v=4"></script>
+<script src="desenhos.js?v=4"></script>
+<script src="regras.js?v=4"></script>
+<script src="ia.js?v=4"></script>
+<script src="jogo.js?v=4"></script>
 </body>
 </html>
