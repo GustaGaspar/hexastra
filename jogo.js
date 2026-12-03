@@ -842,7 +842,11 @@
       }, facil.io).then(() => { o2.k = a.poe; o2.nivel = n2; });
     }
     let cam = null;
-    if (o.nivel === 0 && nivelFim === 0 && salto > 1.8 && (t === 'F' || t === 'E' || t === 'M')) cam = R.caminho(estado, a.de, a.para, t === 'E' ? 3 : 0);
+    // quem anda pelo chão mostra o caminho real, casa por casa (Aranha sempre 3 passos)
+    if (o.nivel === 0 && nivelFim === 0 && (t === 'F' || t === 'E' || t === 'M')) {
+      if (t !== 'F') cam = R.caminho(estado, a.de, a.para, 3);
+      if (t !== 'E' && (!cam || cam.length < 4)) cam = R.caminho(estado, a.de, a.para, 0);
+    }
     if (cam && cam.length > 2) {
       // anda casa a casa pela borda do ninho
       const P = cam.map(k => pos(k, 0));
