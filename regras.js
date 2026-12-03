@@ -31,7 +31,7 @@
     return {
       modo, n, cel: new Map(), mao,
       sois: mao.map(() => []), vivo: mao.map(() => true), feitas: mao.map(() => 0), postas: mao.map(() => 0),
-      vez: 0, jogada: 0, fim: null, seq: 1, ult: null
+      vez: 0, jogada: 0, fim: null, seq: 1, ult: null, levou: new Array(n).fill(null)
     };
   }
 
@@ -41,7 +41,7 @@
     return {
       modo: e.modo, n: e.n, cel, mao: e.mao.map(m => Object.assign({}, m)),
       sois: e.sois.map(s => s.slice()), vivo: e.vivo.slice(), feitas: e.feitas.slice(), postas: e.postas.slice(),
-      vez: e.vez, jogada: e.jogada, fim: e.fim, seq: e.seq, ult: e.ult
+      vez: e.vez, jogada: e.jogada, fim: e.fim, seq: e.seq, ult: e.ult, levou: e.levou.slice()
     };
   }
 
@@ -170,8 +170,9 @@
     // peça que o Tatuzinho acabou de mudar não se mexe na jogada seguinte
     if (e.ult && e.ult.tatu && e.ult.id === p.id) return 'tonto';
     if (pilha.length === 1) {
-      if ((art || articulacoes(e)).has(k)) return 'ponte';
+      // Minhoca vem antes da ponte: o Tatuzinho ponte pode usar o poder, mas não se a Minhoca segura ele
       if (p.t !== 'S' && presoGravidade(e, k, d)) return 'gravidade';
+      if ((art || articulacoes(e)).has(k)) return 'ponte';
     }
     return null;
   }
@@ -186,6 +187,9 @@
       if (dq === NEUTRO || (q.t !== 'S' && presoGravidade(e, x, dq))) continue;
       // não pega a peça que se moveu na jogada anterior
       if (e.ult && e.ult.id === q.id) continue;
+      // nem a que ele mesmo levou na jogada anterior (sem vai e volta)
+      const lado = dono(e, topo(e, k));
+      if (lado !== NEUTRO && e.levou[lado] === q.id) continue;
       // a mesa não pode partir quando a peça sai
       if (!inteiroSem(e, x, x)) continue;
       for (let j = 0; j < 6; j++) {
@@ -379,8 +383,9 @@
 
   function aplicar(e, a) {
     const c = e.vez;
-    const u = { a, fim: e.fim, seq: e.seq, vez: c, vivo: null, ult: e.ult };
+    const u = { a, fim: e.fim, seq: e.seq, vez: c, vivo: null, ult: e.ult, levou: e.levou[c] };
     e.ult = null;
+    e.levou[c] = null;
     if (a.tipo === 'por') {
       e.mao[c][a.t]--; e.postas[c]++;
       e.cel.set(a.para, [{ c, t: a.t, id: e.seq++ }]);
@@ -390,6 +395,8 @@
       if (a.leva !== undefined) passar(e, a.leva, a.poe);
       // guarda quem se moveu (colocar não conta)
       e.ult = a.leva !== undefined ? { id: topo(e, a.poe).id, tatu: true } : { id: topo(e, a.para).id, tatu: false };
+      // peça levada pelo Tatuzinho: o mesmo lado não pode levá-la de novo na jogada seguinte
+      if (a.leva !== undefined) e.levou[c] = e.ult.id;
     }
     e.feitas[c]++; e.jogada++;
     if (e.modo === 'todos') {
@@ -413,7 +420,7 @@
 
   function desfazer(e, u) {
     const a = u.a, c = u.vez;
-    e.vez = c; e.jogada--; e.feitas[c]--; e.fim = u.fim; e.seq = u.seq; e.ult = u.ult;
+    e.vez = c; e.jogada--; e.feitas[c]--; e.fim = u.fim; e.seq = u.seq; e.ult = u.ult; e.levou[c] = u.levou;
     if (u.vivo) e.vivo = u.vivo;
     if (a.tipo === 'por') {
       e.cel.delete(a.para); e.mao[c][a.t]++; e.postas[c]--;

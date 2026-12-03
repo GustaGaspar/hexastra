@@ -159,6 +159,27 @@ function conectado(e) {
   ok(R.motivoPreso(e, t.poe) === 'tonto' && R.movimentos(e, t.poe).length === 0, 'peça mudada pelo Tatuzinho não se mexe na jogada seguinte');
 }
 
+// ---------- Tatuzinho ponte segurado pela Minhoca ----------
+{
+  // Tatuzinho rival segura a mesa (ponte) e encosta na Minhoca: nem anda nem usa o poder
+  const e = montar([[0, 0, 'aS'], [1, -1, 'aB'], [1, 0, 'bR'], [2, 0, 'bS']], 1);
+  ok(R.motivoPreso(e, K(1, 0)) === 'gravidade', 'Tatuzinho ponte encostado na Minhoca rival fica preso pela Minhoca');
+  ok(R.movimentos(e, K(1, 0)).length === 0, 'e não pode levar a Minhoca nem outra peça');
+}
+
+// ---------- Tatuzinho não leva de novo a mesma peça ----------
+{
+  const e = montar([[-1, 0, 'bS'], [0, 0, 'aS'], [1, 0, 'aR'], [0, 1, 'bF'], [-2, 0, 'bG']], 0);
+  const t = R.movimentos(e, K(1, 0)).find(m => m.leva === K(0, 1));
+  R.aplicar(e, Object.assign({ tipo: 'mover', de: K(1, 0) }, t));
+  // rival faz outra jogada qualquer, longe dali
+  const outra = R.acoes(e).find(a => a.tipo === 'mover' && a.de === K(-2, 0));
+  R.aplicar(e, outra);
+  ok(!R.movimentos(e, K(1, 0)).some(m => m.leva === t.poe), 'Tatuzinho não leva de novo a peça que ele levou na jogada anterior');
+  R.aplicar(e, R.acoes(e).find(a => a.tipo === 'mover' && a.de === K(0, 0) || a.tipo === 'por') || R.acoes(e)[0]);
+  ok(e.levou[0] === null, 'na jogada seguinte do mesmo lado a trava acaba');
+}
+
 // ---------- Minhoca contra Minhoca ----------
 {
   const e = montar([[-1, 0, 'bS'], [0, 0, 'aB'], [1, 0, 'bB'], [0, 1, 'bF'], [2, -1, 'aS']]);
