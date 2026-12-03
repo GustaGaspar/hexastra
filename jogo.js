@@ -893,6 +893,25 @@
     proximoTurno();
   }
 
+  // a IA pensa num Worker (outra linha de execução) para a tela não travar
+  let trabalhador = null, pedidoIA = 0;
+  const respostasIA = new Map();
+  try {
+    const v = (document.querySelector('script[src^="jogo.js"]').getAttribute('src').split('?')[1] || '');
+    trabalhador = new Worker('ia-worker.js' + (v ? '?' + v : ''));
+    trabalhador.onmessage = ev => { const f = respostasIA.get(ev.data.id); if (f) { respostasIA.delete(ev.data.id); f(ev.data.acao); } };
+    trabalhador.onerror = () => { trabalhador = null; respostasIA.forEach(f => f(undefined)); respostasIA.clear(); };
+  } catch (err) { trabalhador = null; }
+  async function pensarIA(e, nivel, vistas) {
+    if (trabalhador) {
+      const id = ++pedidoIA;
+      const a = await new Promise(res => { respostasIA.set(id, res); trabalhador.postMessage({ id, estado: e, nivel, vistas }); });
+      if (a !== undefined) return a;
+    }
+    // sem Worker (navegador antigo ou erro): pensa aqui mesmo
+    return IA.escolher(e, nivel, vistas);
+  }
+
   async function proximoTurno() {
     const id = partida;
     if (estado.fim !== null) return encerrar();
@@ -918,7 +937,7 @@
     if (ehCPU()) {
       ocupado = true; atualizarHUD();
       const t0 = performance.now();
-      const a = await IA.escolher(R.clonar(estado), cfg.nivel, vistas);
+      const a = await pensarIA(R.clonar(estado), cfg.nivel, vistas);
       if (id !== partida || !a) return;
       await espera(0.55 - (performance.now() - t0) / 1000);
       if (id !== partida) return;
