@@ -14,7 +14,7 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fundo); color: var(--txt);
     font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; }
   body[data-vez="1"] { --cor: var(--b); } body[data-vez="2"] { --cor: #4ff0a0; } body[data-vez="3"] { --cor: #ff6f9c; }
-  #cena { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+  #cena { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; transition: opacity .32s; }
   button { font: inherit; color: inherit; cursor: pointer; }
   svg.ic, img.ic { width: 1em; height: 1em; display: block; }
 
@@ -177,7 +177,8 @@
   <nav class="acoes vidro">
     <button id="bDesfazer" title="Desfazer a última jogada (Ctrl+Z)" disabled>Desfazer</button>
     <button id="bRegras">Regras</button>
-    <button id="bSom">Som: ligado</button>
+    <button id="bSom">Som: com música</button>
+    <button id="bFundo" title="Trocar o cenário">Cenário</button>
     <button id="bMenu">Novo jogo</button>
   </nav>
 </header>
@@ -207,6 +208,8 @@
       <label style="margin-top:16px">Salas abertas</label>
       <div class="lista-salas" id="onLista"><p class="vazia">Procurando salas…</p></div>
       <div class="seg oculto-b" id="entrarBox"><input id="entrarSenha" maxlength="20" type="password" placeholder="Senha da sala" aria-label="Senha para entrar"><button id="bEntrarSenha" style="flex:0 0 auto">Entrar</button></div></div>
+    <div class="grupo"><label>Cenário</label>
+      <div class="seg" id="segFundo"></div></div>
     <div class="grupo" id="gNivel"><label>Dificuldade</label>
       <div class="seg" id="segNivel"><button data-v="facil">Fácil</button><button data-v="normal" class="on">Normal</button><button data-v="dificil">Difícil</button></div></div>
     <div class="grupo" id="gLado"><label>Você joga com</label>
@@ -269,11 +272,13 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=10"></script>
-<script src="lib/three.min.js?v=10"></script>
-<script src="desenhos.js?v=10"></script>
-<script src="regras.js?v=10"></script>
-<script src="ia.js?v=10"></script>
-<script src="jogo.js?v=10"></script>
+<script src="config.js?v=12"></script>
+<script src="lib/three.min.js?v=12"></script>
+<script src="desenhos.js?v=12"></script>
+<script src="fundos.js?v=12"></script>
+<script src="sons.js?v=12"></script>
+<script src="regras.js?v=12"></script>
+<script src="ia.js?v=12"></script>
+<script src="jogo.js?v=12"></script>
 </body>
 </html>

@@ -121,6 +121,7 @@
     }));
     ceu.renderOrder = -30;
     cena.add(ceu);
+    cena.userData.ceuMalha = ceu;
     const grupo = new T.Group();
     for (const [n, tam] of [[1700, 4], [240, 8]]) {
       const P = new Float32Array(n * 3), C = new Float32Array(n * 3);
@@ -158,7 +159,8 @@
   mesa.rotation.x = -Math.PI / 2; mesa.position.y = -0.01; mesa.receiveShadow = true; mesa.renderOrder = -10;
   cena.add(mesa);
 
-  cena.add(new T.HemisphereLight(0xa9bcff, 0x15122b, 1.15));
+  const hemi = new T.HemisphereLight(0xa9bcff, 0x15122b, 1.15);
+  cena.add(hemi);
   const luzSol = new T.DirectionalLight(0xfff1dc, 2.5);
   luzSol.castShadow = true;
   luzSol.shadow.mapSize.set(2048, 2048);
@@ -167,6 +169,12 @@
   cena.add(luzSol, luzSol.target);
   const luzContra = new T.DirectionalLight(0x7868ff, 0.9);
   cena.add(luzContra, luzContra.target);
+
+  // cenário escolhido no menu (fica salvo no navegador)
+  const FUNDO = Fundos.criar({ T, cena, render, texCanvas, halo, texBrilho, mesa, ceuMalha: cena.userData.ceuMalha, ceuGrupo: cena.userData.ceu, hemi, luzSol, luzContra });
+  let fundoSalvo = 'espaco';
+  try { fundoSalvo = localStorage.getItem('hexastra.fundo') || 'espaco'; } catch (err) { /* sem armazenamento */ }
+  FUNDO.aplicar(fundoSalvo);
 
   // ---------- geometrias e materiais ----------
   const GEO = {};
@@ -423,7 +431,7 @@
       for (const a of borda) for (const v of R.VIZ) if (!dist.has(a + v)) { dist.set(a + v, d); prox.push(a + v); }
       borda = prox;
     }
-    const P = [], C = [], cor = new T.Color(0x5868ff);
+    const P = [], C = [], cor = new T.Color(FUNDO.corGrade);
     dist.forEach((d, k) => {
       if (!d) return;
       const c = pos(k, 0), f = d === 1 ? 0.5 : 0.17;
@@ -694,31 +702,19 @@
   canvas.addEventListener('contextmenu', ev => ev.preventDefault());
 
   // ---------- som ----------
-  let actx = null, somLigado = true;
-  try { somLigado = localStorage.getItem('hexastra.som') !== '0'; } catch (err) { /* sem armazenamento */ }
+  // modo do som: tudo (efeitos + música), efeitos ou nada
+  let modoSom = 'tudo';
+  try {
+    const v = localStorage.getItem('hexastra.somModo');
+    modoSom = v || (localStorage.getItem('hexastra.som') === '0' ? 'nada' : 'tudo');
+  } catch (err) { /* sem armazenamento */ }
+  Sons.definirModo(modoSom);
   // o navegador só libera áudio depois do primeiro clique ou tecla
   let houveGesto = false;
-  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { houveGesto = true; }, { capture: true });
-  function som(tipo) {
-    if (!somLigado || RAPIDO || !houveGesto) return;
-    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); } catch (err) { return; }
-    if (actx.state === 'suspended') actx.resume();
-    const t0 = actx.currentTime;
-    const nota = (freq, dur, vol, onda, atraso) => {
-      const o = actx.createOscillator(), g = actx.createGain(), t = t0 + (atraso || 0);
-      o.type = onda || 'sine'; o.frequency.setValueAtTime(freq, t);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(actx.destination);
-      o.start(t); o.stop(t + dur + 0.03);
-    };
-    if (tipo === 'sel') nota(720, 0.09, 0.04);
-    else if (tipo === 'por') { nota(196, 0.22, 0.13, 'triangle'); nota(392, 0.16, 0.05, 'sine', 0.03); }
-    else if (tipo === 'mover') { nota(294, 0.16, 0.09, 'triangle'); nota(440, 0.12, 0.04, 'sine', 0.06); }
-    else if (tipo === 'erro') nota(130, 0.16, 0.07, 'sawtooth');
-    else if (tipo === 'vitoria') [523, 659, 784, 1047].forEach((f, i) => nota(f, 0.6, 0.08, 'sine', i * 0.13));
-    else if (tipo === 'empate') [440, 392, 349].forEach((f, i) => nota(f, 0.5, 0.07, 'sine', i * 0.16));
+  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { if (!houveGesto) { houveGesto = true; Sons.liberar(); } }, { capture: true });
+  function som(tipo, bicho) {
+    if (RAPIDO || !houveGesto) return;
+    Sons.tocar(tipo, bicho);
   }
 
   // ---------- interface ----------
@@ -816,7 +812,7 @@
     // Tatuzinho parado: só a peça vizinha pula para o outro lado dele
     if (a.leva !== undefined && a.para === a.de) {
       const o2 = pecaDoTopo(a.leva), v2 = ++o2.ver, A = o2.g.position.clone(), B = pos(a.poe, 0);
-      som('mover');
+      som('mover', 'R');
       await tween(0.55, x => {
         if (o2.ver !== v2) return;
         o2.g.position.lerpVectors(A, B, x);
@@ -834,7 +830,7 @@
       o.g.position.lerpVectors(ini, fim, x);
       o.g.position.y += Math.sin(x * Math.PI) * alt;
     }, facil.io);
-    som('mover');
+    som('mover', t);
     // peça levada vai junto, em arco
     let levada = null;
     if (a.leva !== undefined) {
@@ -870,7 +866,7 @@
   async function executar(a) {
     ocupado = true;
     limparSelecao();
-    if (a.tipo === 'mover') await animarMovimento(a); else som('por');
+    if (a.tipo === 'mover') await animarMovimento(a); else som('por', a.t);
     const vivosAntes = estado.vivo.slice();
     R.aplicar(estado, a);
     const caidos = vivosAntes.map((v, c) => (v && !estado.vivo[c] ? c : -1)).filter(c => c >= 0);
@@ -971,11 +967,11 @@
     ocupado = true;
     limparSelecao();
     const cercados = estado.modo === 'todos' ? [] : [0, 1].filter(c => R.solCercado(estado, c));
-    som(f === R.EMPATE ? 'empate' : 'vitoria');
+    const meuLado = cfg.modo === 'cpu' || online() ? (duplas() ? cfg.lado % 2 : cfg.lado) : null;
+    som(f === R.EMPATE ? 'empate' : meuLado !== null && f !== meuLado ? 'derrota' : 'vitoria');
     await Promise.all(cercados.map(c => eclipsar(c, cercados.length === 1)));
     await espera(0.4);
     if (id !== partida) return;
-    const meuLado = cfg.modo === 'cpu' || online() ? (duplas() ? cfg.lado % 2 : cfg.lado) : null;
     let titulo, texto;
     if (f === R.EMPATE) {
       titulo = 'Empate';
@@ -1081,13 +1077,36 @@
   $('#bDeNovo').addEventListener('click', () => { if (online()) enviar({ t: 'novo' }); iniciar(); });
   $('#bVerMesa').addEventListener('click', () => fechar('#mFim'));
   $('#bFimMenu').addEventListener('click', () => { fechar('#mFim'); abrir('#mInicio'); });
-  const rotuloSom = () => { $('#bSom').textContent = 'Som: ' + (somLigado ? 'ligado' : 'desligado'); };
+  const NOME_SOM = { tudo: 'Som: com música', efeitos: 'Som: sem música', nada: 'Som: desligado' };
+  const rotuloSom = () => { $('#bSom').textContent = NOME_SOM[modoSom]; };
   $('#bSom').addEventListener('click', () => {
-    somLigado = !somLigado;
-    try { localStorage.setItem('hexastra.som', somLigado ? '1' : '0'); } catch (err) { /* sem armazenamento */ }
+    modoSom = modoSom === 'tudo' ? 'efeitos' : modoSom === 'efeitos' ? 'nada' : 'tudo';
+    try { localStorage.setItem('hexastra.somModo', modoSom); } catch (err) { /* sem armazenamento */ }
+    Sons.definirModo(modoSom);
     rotuloSom(); som('sel');
   });
   rotuloSom();
+  // troca de cenário com a tela escurecendo rapidinho (sem corte seco)
+  let trocandoFundo = false;
+  function trocarFundo(id) {
+    if (id === FUNDO.atual || trocandoFundo) return;
+    trocandoFundo = true;
+    try { localStorage.setItem('hexastra.fundo', id); } catch (err) { /* sem armazenamento */ }
+    marcarSeg('#segFundo', id);
+    canvas.style.opacity = '0';
+    setTimeout(() => {
+      FUNDO.aplicar(id);
+      refazerGrade();
+      canvas.style.opacity = '1';
+      trocandoFundo = false;
+    }, 320);
+  }
+  $('#segFundo').innerHTML = Fundos.TEMAS.map(f => `<button data-v="${f.id}" class="${f.id === FUNDO.atual ? 'on' : ''}">${f.nome}</button>`).join('');
+  $('#segFundo').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { som('sel'); trocarFundo(b.dataset.v); } });
+  $('#bFundo').addEventListener('click', () => {
+    const l = Fundos.TEMAS, i = l.findIndex(f => f.id === FUNDO.atual);
+    som('sel'); trocarFundo(l[(i + 1) % l.length].id);
+  });
   document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', ev => {
     if (ev.target !== m) return;
     if (m.id === 'mRegras' || (m.id === 'mInicio' && jogoAtivo)) m.classList.add('oculto');
@@ -1464,6 +1483,7 @@
     }
     pecas.forEach(o => o.fig.userData.anim(tempo + o.fase));
     cena.userData.ceu.rotation.y = tempo * 0.004;
+    FUNDO.anim(tempo, visao.alvo);
     atualizarCamera(dt);
     atualizarMarcadores(tempo, dt);
     render.render(cena, cam);
