@@ -1084,8 +1084,8 @@
     } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z' && !online()) { ev.preventDefault(); desfazerJogada(); }
   });
 
-  // ---------- online: conexão direta entre os navegadores (PeerJS) ----------
-  const ON = { peer: null, con: null, codigo: null, senha: '', alvo: null, refSala: null };
+  // ---------- online: as jogadas passam pelo Firebase (funciona em qualquer rede) ----------
+  const ON = { sessao: 0, ref: null, lado: 0, id: '', rival: null, jogando: false, codigo: null, alvo: null, refSala: null, dadosSala: null, pronta: null, ouvintes: [], prazo: 0 };
   const filaRemota = [];
   let esperandoRemoto = null;
   function confirmarJogada() {
@@ -1114,20 +1114,38 @@
       document.head.appendChild(s);
     });
   }
-  const carregarPeer = () => (window.Peer ? Promise.resolve() : carregarScript('https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'));
 
-  // lista de salas no Firebase (a senha nunca vai para o banco: quem criou confere)
   const BANCO = 'https://hexastra-9b819-default-rtdb.firebaseio.com';
-  let db = null, refLista = null, ouvindo = false;
-  async function abrirBanco() {
-    if (db) return db;
-    if (!window.firebase) {
+  let db = null, abrindo = null, refLista = null, ouvindo = false;
+  function abrirBanco() {
+    if (!abrindo) abrindo = (async () => {
       await carregarScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
       await carregarScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js');
-    }
-    db = (firebase.apps[0] || firebase.initializeApp({ databaseURL: BANCO })).database();
-    return db;
+      db = firebase.initializeApp({ databaseURL: BANCO }).database();
+      limparCanaisVelhos();
+      return db;
+    })().catch(err => { abrindo = null; throw err; });
+    return abrindo;
   }
+  // partidas antigas criadas neste navegador são apagadas do banco na visita seguinte
+  function canaisGuardados() { try { return JSON.parse(localStorage.getItem('hexastra.canais')) || []; } catch (err) { return []; } }
+  function guardarCanais(l) { try { localStorage.setItem('hexastra.canais', JSON.stringify(l)); } catch (err) { /* sem armazenamento */ } }
+  function limparCanaisVelhos() {
+    const agora = Date.now(), fica = [];
+    for (const x of canaisGuardados()) {
+      if (agora - x.t > 6 * 3600 * 1000) db.ref('partidas/' + x.c).remove().catch(() => {});
+      else fica.push(x);
+    }
+    guardarCanais(fica);
+  }
+  // o canal da partida sai do código + senha: sem a senha certa ninguém acha a partida
+  // (a senha nunca vai para o banco)
+  async function canalDe(codigo, senha) {
+    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('hexastra|' + codigo + '|' + senha));
+    return Array.from(new Uint8Array(h), b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+  }
+
+  // ----- lista de salas -----
   async function ouvirSalas() {
     if (ouvindo) return;
     ouvindo = true;
@@ -1175,14 +1193,6 @@
     $('#entrarBox').classList.remove('oculto-b');
     $('#entrarSenha').focus();
   }
-  async function registrarSala(codigo, nome, temSenha) {
-    try { await abrirBanco(); } catch (err) { return; }
-    if (ON.codigo !== codigo) return;
-    const r = ON.refSala = db.ref('salas/' + codigo);
-    // fechou a aba: a sala some sozinha da lista
-    r.onDisconnect().remove();
-    r.set({ nome, senha: temSenha, criada: firebase.database.ServerValue.TIMESTAMP }).catch(() => {});
-  }
   function tirarSala() {
     const r = ON.refSala;
     if (!r) return;
@@ -1190,32 +1200,75 @@
     r.onDisconnect().cancel();
     r.remove().catch(() => {});
   }
-  function enviar(msg) { if (ON.con && ON.con.open) ON.con.send(msg); }
+
+  // ----- canal da partida -----
+  function ouvir(ref, ev, fn) { ref.on(ev, fn); ON.ouvintes.push([ref, ev, fn]); }
+  function enviar(msg) { if (ON.ref) ON.ref.child('msgs').push({ d: ON.lado, m: JSON.stringify(msg) }).catch(() => {}); }
   function sairOnline() {
+    ON.sessao++;
+    clearTimeout(ON.prazo);
+    for (const [r, ev, f] of ON.ouvintes) r.off(ev, f);
+    ON.ouvintes = [];
     tirarSala();
-    const con = ON.con;
-    ON.con = null;
-    if (con) con.close();
-    if (ON.peer) ON.peer.destroy();
-    ON.peer = null; ON.codigo = null; ON.senha = '';
+    // quem criou ou estava jogando apaga a partida do banco ao sair
+    if (ON.ref && (ON.lado === 0 || ON.jogando)) {
+      ON.ref.child(ON.lado ? 'g' : 'h').onDisconnect().cancel();
+      ON.ref.remove().catch(() => {});
+    }
+    ON.ref = null; ON.codigo = null; ON.rival = null; ON.jogando = false; ON.pronta = null; ON.dadosSala = null;
   }
-  function ligarConexao(con) {
-    ON.con = con;
-    con.on('data', receber);
-    con.on('close', () => {
-      if (ON.con !== con) return;
-      ON.con = null;
-      avisar('O outro jogador saiu da partida.');
-      statusOnline('A conexão caiu. Crie uma sala nova para jogar de novo.');
+  function ouvirMsgs() {
+    ouvir(ON.ref.child('msgs'), 'child_added', s => {
+      const v = s.val();
+      if (!v || v.d === ON.lado) return;
+      let msg;
+      try { msg = JSON.parse(v.m); } catch (err) { return; }
+      receber(msg);
+    });
+  }
+  function ligarPresenca() {
+    const meu = ON.ref.child(ON.lado ? 'g' : 'h'), outro = ON.ref.child(ON.lado ? 'h' : 'g'), sessao = ON.sessao;
+    // some se a aba fechar e volta sozinha depois de uma queda de internet
+    ouvir(db.ref('.info/connected'), 'value', s => {
+      if (s.val() !== true) return;
+      meu.onDisconnect().remove();
+      meu.set(true).catch(() => {});
+      const sala = ON.refSala;
+      if (!sala) return;
+      sala.onDisconnect().remove();
+      sala.set(ON.dadosSala).then(() => { if (sessao === ON.sessao && ON.pronta) { const f = ON.pronta; ON.pronta = null; f(); } }, () => {});
+    });
+    let visto = false;
+    ouvir(outro, 'value', s => {
+      if (s.val() === true) { if (visto === 'fora') avisar('O outro jogador voltou.'); visto = true; }
+      else if (visto === true) { visto = 'fora'; avisar('O outro jogador desconectou. Se ele voltar, a partida continua.'); }
     });
   }
   function receber(msg) {
     if (!msg || typeof msg !== 'object') return;
-    if (msg.t === 'inicio') { cfg = { jogo: 'duelo', lados: 2, modo: 'online', nivel: 'normal', lado: 1 }; iniciar(); }
-    else if (msg.t === 'novo' && online()) { fechar('#mFim'); iniciar(); }
-    else if (msg.t === 'recusado' && !online()) { ON.con = null; pedirSenha(ON.alvo, 'Senha errada. Essa sala tem senha: digite de novo.'); }
-    else if (msg.t === 'ocupada' && !online()) { ON.con = null; statusOnline('Essa sala já começou a partida.'); }
-    else if (msg.t === 'acao' && online() && msg.a) {
+    if (ON.lado === 0 && msg.t === 'entrar') {
+      // o primeiro que chega joga; os outros são avisados
+      if (!ON.rival) {
+        ON.rival = msg.id; ON.jogando = true;
+        tirarSala();
+        enviar({ t: 'inicio', id: msg.id });
+        cfg = { jogo: 'duelo', lados: 2, modo: 'online', nivel: 'normal', lado: 0 };
+        iniciar();
+      } else if (msg.id !== ON.rival) enviar({ t: 'ocupada', id: msg.id });
+    } else if (ON.lado === 1 && !ON.jogando) {
+      if (msg.t === 'inicio' && msg.id === ON.id) {
+        clearTimeout(ON.prazo);
+        ON.jogando = true;
+        ligarPresenca();
+        cfg = { jogo: 'duelo', lados: 2, modo: 'online', nivel: 'normal', lado: 1 };
+        iniciar();
+      } else if (msg.t === 'inicio' || (msg.t === 'ocupada' && msg.id === ON.id)) {
+        sairOnline();
+        statusOnline('Essa sala já começou a partida.');
+      }
+    } else if (!ON.jogando) return;
+    else if (msg.t === 'novo') { fechar('#mFim'); iniciar(); }
+    else if (msg.t === 'acao' && msg.a) {
       filaRemota.push(msg.a);
       if (esperandoRemoto) { const f = esperandoRemoto; esperandoRemoto = null; f(); }
     }
@@ -1223,59 +1276,73 @@
   async function criarSala() {
     statusOnline('Criando a sala…');
     $('#entrarBox').classList.add('oculto-b');
-    try { await carregarPeer(); } catch (err) { statusOnline('Não deu para carregar o modo online. Confira a internet.'); return; }
+    $('#onLinkBox').classList.add('oculto-b');
     sairOnline();
+    const sessao = ON.sessao;
     let codigo = '';
     while (codigo.length < 5) codigo += Math.random().toString(36).slice(2).toUpperCase().replace(/[^A-Z0-9]/g, '');
     codigo = codigo.slice(0, 5);
     const nome = ($('#onNome').value.trim() || 'Sala ' + codigo).slice(0, 24), senha = $('#onSenha').value;
-    ON.codigo = codigo; ON.senha = senha;
-    const peer = ON.peer = new Peer('hexastra-' + codigo);
-    peer.on('open', () => {
+    let canal;
+    try { await abrirBanco(); canal = await canalDe(codigo, senha); }
+    catch (err) { if (sessao === ON.sessao) statusOnline('Não deu para carregar o modo online. Confira a internet.'); return; }
+    if (sessao !== ON.sessao) return;
+    ON.codigo = codigo; ON.lado = 0; ON.id = 'h';
+    ON.ref = db.ref('partidas/' + canal);
+    ON.refSala = db.ref('salas/' + codigo);
+    ON.dadosSala = { nome, senha: !!senha, criada: firebase.database.ServerValue.TIMESTAMP };
+    ON.pronta = () => {
+      clearTimeout(ON.prazo);
       $('#onLink').value = location.origin + location.pathname + '?sala=' + codigo;
       $('#onLinkBox').classList.remove('oculto-b');
       statusOnline('Sala "' + nome + '" criada' + (senha ? ' com senha' : '') + '. Ela aparece na lista para os outros; se preferir, mande o link. Esperando alguém entrar…');
-      registrarSala(codigo, nome, !!senha);
-    });
-    peer.on('connection', con => {
-      con.on('open', () => {
-        const recusar = t => { con.send({ t }); setTimeout(() => con.close(), 600); };
-        if (ON.con) { recusar('ocupada'); return; }
-        if (ON.senha && String((con.metadata && con.metadata.senha) || '') !== ON.senha) { recusar('recusado'); return; }
-        tirarSala();
-        ligarConexao(con);
-        cfg = { jogo: 'duelo', lados: 2, modo: 'online', nivel: 'normal', lado: 0 };
-        enviar({ t: 'inicio' });
-        iniciar();
-      });
-    });
-    manterLigado(peer);
-    peer.on('error', err => {
-      if (QUEDA[err.type]) { statusOnline('A conexão com o servidor caiu. Reconectando…'); return; }
-      tirarSala();
-      statusOnline('Erro na sala (' + err.type + '). Tente criar de novo.');
-    });
-  }
-  // queda com o servidor de sinal: tenta de novo sozinho (a partida já em curso não depende dele)
-  const QUEDA = { network: 1, 'server-error': 1, 'socket-error': 1, 'socket-closed': 1 };
-  function manterLigado(peer) {
-    peer.on('disconnected', () => {
-      setTimeout(() => { if (ON.peer === peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 1500);
-    });
+    };
+    ON.prazo = setTimeout(() => {
+      if (sessao !== ON.sessao || !ON.pronta) return;
+      sairOnline();
+      statusOnline('Não deu para criar a sala. Confira a internet e tente de novo.');
+    }, 15000);
+    const guardados = canaisGuardados();
+    guardados.push({ c: canal, t: Date.now() });
+    guardarCanais(guardados);
+    ouvirMsgs();
+    ligarPresenca();
   }
   async function entrarSala(codigo, senha) {
     menu.modo = 'online'; marcarSeg('#segModo', 'online'); ajustarMenu();
     $('#entrarBox').classList.add('oculto-b');
     statusOnline('Entrando na sala…');
-    try { await carregarPeer(); } catch (err) { statusOnline('Não deu para carregar o modo online. Confira a internet.'); return; }
     sairOnline();
     ON.alvo = codigo;
-    const peer = ON.peer = new Peer();
-    peer.on('open', () => {
-      const con = peer.connect('hexastra-' + codigo, { reliable: true, metadata: { senha: senha || '' } });
-      con.on('open', () => { ligarConexao(con); statusOnline('Conectado! Começando…'); });
-    });
-    peer.on('error', err => statusOnline(err.type === 'peer-unavailable' ? 'Sala não encontrada. Peça um link novo para quem criou.' : 'Erro ao entrar (' + err.type + ').'));
+    const sessao = ON.sessao;
+    ON.prazo = setTimeout(() => {
+      if (sessao !== ON.sessao || ON.jogando) return;
+      sairOnline();
+      statusOnline('Não deu para entrar: a sala não respondeu. Confira a internet e tente de novo.');
+    }, 15000);
+    try {
+      await abrirBanco();
+      const ref = db.ref('partidas/' + await canalDe(codigo, senha || ''));
+      const viva = (await ref.child('h').once('value')).val() === true;
+      if (sessao !== ON.sessao) return;
+      if (!viva) {
+        // senha errada cai num canal vazio; sala fechada já saiu da lista
+        const sala = (await db.ref('salas/' + codigo).once('value')).val();
+        if (sessao !== ON.sessao) return;
+        clearTimeout(ON.prazo);
+        if (sala && sala.senha) pedirSenha(codigo, senha ? 'Senha errada. Digite de novo.' : 'Essa sala tem senha. Digite para entrar.');
+        else statusOnline(sala ? 'Essa sala não está respondendo. Tente de novo daqui a pouco.' : 'Sala não encontrada: ela fechou ou a partida já começou.');
+        return;
+      }
+      ON.ref = ref; ON.lado = 1;
+      ON.id = Math.random().toString(36).slice(2, 10);
+      ouvirMsgs();
+      enviar({ t: 'entrar', id: ON.id });
+    } catch (err) {
+      if (sessao !== ON.sessao) return;
+      clearTimeout(ON.prazo);
+      statusOnline('Não deu para carregar o modo online. Confira a internet.');
+    }
   }
   const entrarComSenha = () => { if (ON.alvo) entrarSala(ON.alvo, $('#entrarSenha').value); };
   $('#bEntrarSenha').addEventListener('click', entrarComSenha);
