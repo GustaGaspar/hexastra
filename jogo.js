@@ -311,7 +311,7 @@
   let cfg = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel: 'normal', lado: 0 };
   let partida = 0, jogoAtivo = false, ocupado = true, passes = 0, motivoEmpate = '';
   let sel = null, alvos = new Map(), historico = [], vistas = new Map();
-  let pendente = null; // online: jogada feita e ainda não confirmada
+  let pendente = null, faltaConfirmar = 0; // online: jogada feita e ainda não confirmada
   let hoverK = null, cartaoHover = null, focoFim = false;
   const pecas = new Map();
   const ehCPU = () => cfg.modo === 'demo' || (cfg.modo === 'cpu' && R.assento(estado) !== cfg.lado);
@@ -609,6 +609,8 @@
 
   function clique(x, y) {
     const h = apontar(x, y);
+    // online: clicar de novo na peça jogada confirma
+    if (pendente) { if (h && h.k === casaPendente()) confirmarJogada(); return; }
     if (!podeJogar()) {
       // fora da vez ainda dá para consultar uma peça
       if (h && h.peca && jogoAtivo) { sel = { tipo: 'ver', k: h.k }; atualizarHUD(); } else if (sel && sel.tipo === 'ver') { sel = null; atualizarHUD(); }
@@ -770,7 +772,7 @@
     if (jogoAtivo && fim) nome = 'Fim de jogo';
     else if (jogoAtivo) {
       nome = 'Vez de ' + quem;
-      if (pendente) { nome = 'Sua jogada'; dica = 'Confirme ou volte para mudar. Sem resposta, ela vai sozinha.'; }
+      if (pendente) { nome = 'Sua jogada'; dica = 'Clique na peça de novo para confirmar (' + faltaConfirmar + ')'; }
       else if (travado()) dica = quem + ' está pensando…';
       else if (sel && sel.tipo === 'mao') dica = sel.t === 'S' && obrigaSol() ? preencher(estado.sois[v].length ? 'Coloque {o:S} segund{o:S} {S} do time' : '4ª jogada: coloque {o:S} {seu:S} {S}') : 'Escolha onde colocar: ' + INFO[sel.t].nome;
       else if (sel && sel.tipo === 'peca') dica = sel.leva ? 'Escolha para onde mover, ou clique numa peça marcada para mudá-la de lugar' : 'Escolha para onde mover';
@@ -796,7 +798,6 @@
     $('#bDesfazer').disabled = !humano || !historico.length || online();
     $('#bDesfazer').classList.toggle('oculto-b', online());
     $('#confirmar').classList.toggle('escondido', !pendente);
-    if (online()) $('#confirmar').style.setProperty('--cor', JOG[cfg.lado].css);
     atualizarCartao();
   }
   let relogioAviso = 0;
@@ -1090,20 +1091,22 @@
   let esperandoRemoto = null;
   // sem clicar em nada, a jogada é confirmada sozinha depois de 5 segundos
   let relogioConfirmar = 0;
+  // casa onde ficou a peça jogada (no poder do Tatuzinho é a peça levada)
+  const casaPendente = () => (pendente.leva !== undefined ? pendente.poe : pendente.para);
   function contarConfirmacao() {
     clearInterval(relogioConfirmar);
-    let falta = 5;
-    const b = $('#bConfirmar');
-    b.textContent = 'Confirmar jogada (' + falta + ')';
+    faltaConfirmar = 5;
+    levantar(casaPendente(), true);
     relogioConfirmar = setInterval(() => {
       if (!pendente) { clearInterval(relogioConfirmar); return; }
-      if (--falta <= 0) { confirmarJogada(); return; }
-      b.textContent = 'Confirmar jogada (' + falta + ')';
+      if (--faltaConfirmar <= 0) { confirmarJogada(); return; }
+      atualizarHUD();
     }, 1000);
   }
   function confirmarJogada() {
     clearInterval(relogioConfirmar);
     if (!pendente || !online()) return;
+    levantar(casaPendente(), false);
     enviar({ t: 'acao', a: pendente });
     pendente = null;
     som('sel');
@@ -1112,13 +1115,13 @@
   function voltarJogada() {
     clearInterval(relogioConfirmar);
     if (!pendente || !historico.length) return;
+    levantar(casaPendente(), false);
     pendente = null;
     const f = historico.pop();
     estado = f.estado; vistas = f.vistas; passes = f.passes;
     sincronizar();
     proximoTurno();
   }
-  $('#bConfirmar').addEventListener('click', confirmarJogada);
   $('#bVoltarJogada').addEventListener('click', voltarJogada);
   function marcarSeg(id, v) { $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === v)); }
   const statusOnline = txt => { $('#onStatus').textContent = txt; };

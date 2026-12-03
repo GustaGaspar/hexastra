@@ -60,7 +60,6 @@
   #confirmar button { padding: 9px 18px; border-radius: 999px; border: 1px solid var(--linha); background: rgba(20, 22, 48, .85); font-size: 14px; font-weight: 600; transition: background .2s, transform .15s; }
   #confirmar button:hover { background: var(--painel2); }
   #confirmar button:active { transform: scale(.97); }
-  #bConfirmar { background: var(--cor, #7c8cff) !important; color: #10121f; border-color: transparent !important; }
   body:not(.em-jogo) #vez { opacity: 0; }
   #mao0 { left: 14px; } #mao1 { right: 14px; }
   body.multi .mao { width: 168px; padding: 10px; }
@@ -174,7 +173,7 @@
 
 <header id="topo">
   <div class="marca"><svg><use href="#i-hex"/></svg><span>HEXASTRA</span></div>
-  <div id="vez"><div class="pilula vidro"><i class="ponto"></i><span id="vezNome">Hexastra</span></div><div id="vezDica"></div><div id="confirmar" class="escondido"><button id="bConfirmar">Confirmar jogada</button><button id="bVoltarJogada">Voltar</button></div></div>
+  <div id="vez"><div class="pilula vidro"><i class="ponto"></i><span id="vezNome">Hexastra</span></div><div id="vezDica"></div><div id="confirmar" class="escondido"><button id="bVoltarJogada">Voltar</button></div></div>
   <nav class="acoes vidro">
     <button id="bDesfazer" title="Desfazer a última jogada (Ctrl+Z)" disabled>Desfazer</button>
     <button id="bRegras">Regras</button>
@@ -268,11 +267,11 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=6"></script>
-<script src="lib/three.min.js?v=6"></script>
-<script src="desenhos.js?v=6"></script>
-<script src="regras.js?v=6"></script>
-<script src="ia.js?v=6"></script>
-<script src="jogo.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="lib/three.min.js?v=7"></script>
+<script src="desenhos.js?v=7"></script>
+<script src="regras.js?v=7"></script>
+<script src="ia.js?v=7"></script>
+<script src="jogo.js?v=7"></script>
 </body>
 </html>
