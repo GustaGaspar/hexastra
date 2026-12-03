@@ -770,7 +770,7 @@
     if (jogoAtivo && fim) nome = 'Fim de jogo';
     else if (jogoAtivo) {
       nome = 'Vez de ' + quem;
-      if (pendente) { nome = 'Sua jogada'; dica = 'Confirme a jogada ou volte para mudar'; }
+      if (pendente) { nome = 'Sua jogada'; dica = 'Confirme ou volte para mudar. Sem resposta, ela vai sozinha.'; }
       else if (travado()) dica = quem + ' está pensando…';
       else if (sel && sel.tipo === 'mao') dica = sel.t === 'S' && obrigaSol() ? preencher(estado.sois[v].length ? 'Coloque {o:S} segund{o:S} {S} do time' : '4ª jogada: coloque {o:S} {seu:S} {S}') : 'Escolha onde colocar: ' + INFO[sel.t].nome;
       else if (sel && sel.tipo === 'peca') dica = sel.leva ? 'Escolha para onde mover, ou clique numa peça marcada para mudá-la de lugar' : 'Escolha para onde mover';
@@ -892,7 +892,7 @@
     await executar(a);
     if (id !== partida) return;
     // online: a jogada só vai para o outro jogador depois de confirmar
-    if (online()) { pendente = a; ocupado = true; atualizarHUD(); return; }
+    if (online()) { pendente = a; ocupado = true; contarConfirmacao(); atualizarHUD(); return; }
     proximoTurno();
   }
 
@@ -1088,7 +1088,21 @@
   const ON = { sessao: 0, ref: null, lado: 0, id: '', rival: null, jogando: false, codigo: null, alvo: null, refSala: null, dadosSala: null, pronta: null, ouvintes: [], prazo: 0 };
   const filaRemota = [];
   let esperandoRemoto = null;
+  // sem clicar em nada, a jogada é confirmada sozinha depois de 5 segundos
+  let relogioConfirmar = 0;
+  function contarConfirmacao() {
+    clearInterval(relogioConfirmar);
+    let falta = 5;
+    const b = $('#bConfirmar');
+    b.textContent = 'Confirmar jogada (' + falta + ')';
+    relogioConfirmar = setInterval(() => {
+      if (!pendente) { clearInterval(relogioConfirmar); return; }
+      if (--falta <= 0) { confirmarJogada(); return; }
+      b.textContent = 'Confirmar jogada (' + falta + ')';
+    }, 1000);
+  }
   function confirmarJogada() {
+    clearInterval(relogioConfirmar);
     if (!pendente || !online()) return;
     enviar({ t: 'acao', a: pendente });
     pendente = null;
@@ -1096,6 +1110,7 @@
     proximoTurno();
   }
   function voltarJogada() {
+    clearInterval(relogioConfirmar);
     if (!pendente || !historico.length) return;
     pendente = null;
     const f = historico.pop();
