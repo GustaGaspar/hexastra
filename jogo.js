@@ -995,11 +995,26 @@
     abrir('#mFim');
   }
 
-  function iniciar() {
+  // refaz sem animação uma jogada já feita (volta de uma partida online)
+  function refazerJogada(a) {
+    let vazio = 0;
+    while (estado.fim === null && R.acoes(estado)[0].tipo === 'passar') {
+      if (++vazio >= estado.vivo.filter(Boolean).length) { estado.fim = R.EMPATE; motivoEmpate = 'Ninguém tem mais jogadas.'; return; }
+      R.aplicar(estado, R.acoes(estado)[0]);
+    }
+    if (estado.fim !== null) return;
+    R.aplicar(estado, a);
+    const s = R.assinatura(estado), n = (vistas.get(s) || 0) + 1;
+    vistas.set(s, n);
+    if (n >= 3 && estado.fim === null) { estado.fim = R.EMPATE; motivoEmpate = 'A mesma posição se repetiu 3 vezes.'; }
+  }
+
+  function iniciar(refazer) {
     partida++;
     estado = R.novoEstado(cfg.jogo, cfg.lados);
     montarMaos();
     historico = []; vistas = new Map(); passes = 0; motivoEmpate = '';
+    if (Array.isArray(refazer)) for (const a of refazer) refazerJogada(a);
     filaRemota.length = 0; esperandoRemoto = null; pendente = null;
     sel = null; alvos = new Map(); marcDes = 0; focoFim = false;
     jogoAtivo = true; ocupado = true;
@@ -1086,7 +1101,7 @@
   });
 
   // ---------- online: as jogadas passam pelo Firebase (funciona em qualquer rede) ----------
-  const ON = { sessao: 0, ref: null, lado: 0, id: '', rival: null, jogando: false, codigo: null, alvo: null, refSala: null, dadosSala: null, pronta: null, ouvintes: [], prazo: 0 };
+  const ON = { sessao: 0, ref: null, canal: '', lado: 0, id: '', rival: null, jogando: false, codigo: null, alvo: null, refSala: null, dadosSala: null, pronta: null, ouvintes: [], prazo: 0 };
   const filaRemota = [];
   let esperandoRemoto = null;
   // sem clicar em nada, a jogada é confirmada sozinha depois de 5 segundos
@@ -1229,14 +1244,17 @@
     ON.ouvintes = [];
     tirarSala();
     // quem criou ou estava jogando apaga a partida do banco ao sair
+    if (ON.jogando) apagarRetomar();
     if (ON.ref && (ON.lado === 0 || ON.jogando)) {
       ON.ref.child(ON.lado ? 'g' : 'h').onDisconnect().cancel();
       ON.ref.remove().catch(() => {});
     }
     ON.ref = null; ON.codigo = null; ON.rival = null; ON.jogando = false; ON.pronta = null; ON.dadosSala = null;
   }
-  function ouvirMsgs() {
-    ouvir(ON.ref.child('msgs'), 'child_added', s => {
+  // depois: chave da última mensagem já lida (ao voltar para a partida)
+  function ouvirMsgs(depois) {
+    const msgs = ON.ref.child('msgs');
+    ouvir(depois ? msgs.orderByKey().startAfter(depois) : msgs, 'child_added', s => {
       const v = s.val();
       if (!v || v.d === ON.lado) return;
       let msg;
@@ -1270,6 +1288,7 @@
         ON.rival = msg.id; ON.jogando = true;
         tirarSala();
         enviar({ t: 'inicio', id: msg.id });
+        salvarRetomar();
         cfg = { jogo: 'duelo', lados: 2, modo: 'online', nivel: 'normal', lado: 0 };
         iniciar();
       } else if (msg.id !== ON.rival) enviar({ t: 'ocupada', id: msg.id });
@@ -1277,6 +1296,7 @@
       if (msg.t === 'inicio' && msg.id === ON.id) {
         clearTimeout(ON.prazo);
         ON.jogando = true;
+        salvarRetomar();
         ligarPresenca();
         cfg = { jogo: 'duelo', lados: 2, modo: 'online', nivel: 'normal', lado: 1 };
         iniciar();
@@ -1305,7 +1325,7 @@
     try { await abrirBanco(); canal = await canalDe(codigo, senha); }
     catch (err) { if (sessao === ON.sessao) statusOnline('Não deu para carregar o modo online. Confira a internet.'); return; }
     if (sessao !== ON.sessao) return;
-    ON.codigo = codigo; ON.lado = 0; ON.id = 'h';
+    ON.codigo = codigo; ON.lado = 0; ON.id = 'h'; ON.canal = canal;
     ON.ref = db.ref('partidas/' + canal);
     ON.refSala = db.ref('salas/' + codigo);
     ON.dadosSala = { nome, senha: !!senha, criada: firebase.database.ServerValue.TIMESTAMP };
@@ -1340,7 +1360,7 @@
     }, 15000);
     try {
       await abrirBanco();
-      const ref = db.ref('partidas/' + await canalDe(codigo, senha || ''));
+      const canal = await canalDe(codigo, senha || ''), ref = db.ref('partidas/' + canal);
       const viva = (await ref.child('h').once('value')).val() === true;
       if (sessao !== ON.sessao) return;
       if (!viva) {
@@ -1352,7 +1372,7 @@
         else statusOnline(sala ? 'Essa sala não está respondendo. Tente de novo daqui a pouco.' : 'Sala não encontrada: ela fechou ou a partida já começou.');
         return;
       }
-      ON.ref = ref; ON.lado = 1;
+      ON.ref = ref; ON.lado = 1; ON.canal = canal; ON.codigo = codigo;
       ON.id = Math.random().toString(36).slice(2, 10);
       ouvirMsgs();
       enviar({ t: 'entrar', id: ON.id });
@@ -1362,6 +1382,62 @@
       statusOnline('Não deu para carregar o modo online. Confira a internet.');
     }
   }
+  // ----- voltar para a partida depois de fechar ou recarregar a página -----
+  function lerRetomar() {
+    try {
+      const r = JSON.parse(localStorage.getItem('hexastra.retomar'));
+      return r && Date.now() - r.t < 6 * 3600 * 1000 ? r : null;
+    } catch (err) { return null; }
+  }
+  function salvarRetomar() {
+    try { localStorage.setItem('hexastra.retomar', JSON.stringify({ canal: ON.canal, lado: ON.lado, id: ON.id, rival: ON.rival, codigo: ON.codigo, t: Date.now() })); } catch (err) { /* sem armazenamento */ }
+    $('#retomarBox').classList.add('oculto-b');
+  }
+  function apagarRetomar() {
+    try { localStorage.removeItem('hexastra.retomar'); } catch (err) { /* sem armazenamento */ }
+    $('#retomarBox').classList.add('oculto-b');
+  }
+  async function retomar() {
+    const r = lerRetomar();
+    $('#retomarBox').classList.add('oculto-b');
+    if (!r) return;
+    menu.modo = 'online'; marcarSeg('#segModo', 'online'); ajustarMenu();
+    $('#entrarBox').classList.add('oculto-b');
+    statusOnline('Voltando para a partida…');
+    sairOnline();
+    const sessao = ON.sessao;
+    let snap;
+    try {
+      await abrirBanco();
+      snap = await db.ref('partidas/' + r.canal + '/msgs').orderByKey().once('value');
+    } catch (err) {
+      if (sessao === ON.sessao) { statusOnline('Não deu para voltar: confira a internet e tente de novo.'); $('#retomarBox').classList.remove('oculto-b'); }
+      return;
+    }
+    if (sessao !== ON.sessao) return;
+    // refaz a partida com todas as jogadas guardadas desde o último início
+    const msgs = [];
+    let ultima = null;
+    snap.forEach(s => {
+      ultima = s.key;
+      try { const m = JSON.parse(s.val().m); if (m) msgs.push(m); } catch (err) { /* mensagem estragada */ }
+    });
+    let ini = -1;
+    msgs.forEach((m, i) => { if (m.t === 'inicio' || m.t === 'novo') ini = i; });
+    if (ini < 0) { apagarRetomar(); statusOnline('Essa partida já acabou: o outro jogador saiu.'); return; }
+    const acoes = msgs.slice(ini + 1).filter(m => m.t === 'acao' && m.a).map(m => m.a);
+    ON.ref = db.ref('partidas/' + r.canal); ON.canal = r.canal; ON.lado = r.lado; ON.id = r.id;
+    ON.rival = r.rival; ON.codigo = r.codigo; ON.jogando = true;
+    cfg = { jogo: 'duelo', lados: 2, modo: 'online', nivel: 'normal', lado: r.lado };
+    iniciar(acoes);
+    ouvirMsgs(ultima);
+    ligarPresenca();
+    avisar('Você voltou para a partida.');
+  }
+  $('#bRetomar').addEventListener('click', () => { som('sel'); retomar(); });
+  $('#bDescartar').addEventListener('click', () => { som('sel'); apagarRetomar(); });
+  if (lerRetomar() && !params.has('sala')) $('#retomarBox').classList.remove('oculto-b');
+
   const entrarComSenha = () => { if (ON.alvo) entrarSala(ON.alvo, $('#entrarSenha').value); };
   $('#bEntrarSenha').addEventListener('click', entrarComSenha);
   $('#entrarSenha').addEventListener('keydown', ev => { if (ev.key === 'Enter') entrarComSenha(); });
@@ -1413,6 +1489,10 @@
     iniciar: c => { cfg = Object.assign({ jogo: 'duelo', lados: 4, modo: '2p', nivel: 'normal', lado: 0 }, c); iniciar(); },
     selecionarMao, clique, jogar, desfazerJogada
   };
-  if (params.has('sala')) entrarSala(params.get('sala').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), '');
+  if (params.has('sala')) {
+    const codigo = params.get('sala').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), r = lerRetomar();
+    // recarregou a página do link: volta direto para a partida
+    if (r && r.codigo === codigo) retomar(); else entrarSala(codigo, '');
+  }
   if (params.has('demo')) { cfg = { jogo: params.get('jogo') || 'duelo', lados: Number(params.get('lados') || 4), modo: 'demo', nivel: params.get('demo') || 'normal', lado: 0 }; iniciar(); }
 })();
