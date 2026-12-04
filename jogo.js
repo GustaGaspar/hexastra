@@ -729,7 +729,7 @@
       el.className = 'mao vidro'; el.id = 'mao' + c;
       el.style.setProperty('--c', JOG[c].css);
       el.classList.toggle('recolhida', recolhidas.has(c));
-      el.innerHTML = `<button class="cab" title="Mostrar ou esconder as peças"><i></i><span>${nomeLado(c)}</span><small></small><b class="seta">▾</b></button><div class="lista">` +
+      el.innerHTML = `<button class="cab" title="Mostrar ou esconder as peças"><i></i><span>${nomeLado(c)}</span><small></small><b class="seta">▾</b></button><div class="info"><img class="ic" alt=""><div><b></b><p></p></div></div><div class="lista">` +
         (R.CONJUNTOS[estado.pecas] || R.ORDEM).map(t => `<button class="astro" data-t="${t}" title="${INFO[t].nome}">${icone(t, c)}<span class="nome">${INFO[t].nome}</span><span class="qtd"></span></button>`).join('') + '</div>';
       el.querySelectorAll('.astro').forEach(b => {
         b.addEventListener('click', () => { if (c === estado.vez) selecionarMao(b.dataset.t); });
@@ -758,14 +758,20 @@
     if (cartaoHover) { t = cartaoHover.t; c = cartaoHover.c; }
     else if (sel && sel.tipo === 'mao') { t = sel.t; c = estado.vez; }
     else if (sel) { const p = R.topo(estado, sel.k); if (p) { t = p.t; c = p.t === 'X' ? R.NEUTRO : p.c; } }
-    const el = $('#cartao');
-    el.classList.toggle('oculto', !t || !jogoAtivo);
-    if (!t) return;
+    // a explicação aparece dentro da reserva do dono da peça, fora do tabuleiro
+    // no celular com 3 ou 4 jogadores só a reserva da vez aparece
+    const soVez = estado.n > 2 && matchMedia('(max-width: 900px)').matches;
+    const alvo = t && jogoAtivo ? (c < R.NEUTRO && !soVez ? c : estado.vez) : -1;
+    document.querySelectorAll('.mao .info').forEach(x => x.classList.remove('ver'));
+    if (alvo < 0) return;
+    const el = $('#mao' + alvo + ' .info');
+    if (!el) return;
     const morto = c < R.NEUTRO && !estado.vivo[c];
-    el.style.setProperty('--cc', morto ? '#8a8796' : JOG[c].css);
-    $('#cIc').src = t === 'X' ? '' : iconeURL(t, c < R.NEUTRO ? c : 0);
-    $('#cNome').textContent = INFO[t].nome + (c < R.NEUTRO ? ' · ' + nomeLado(c) + (morto ? ' (peça morta)' : '') : '');
-    $('#cTxt').textContent = INFO[t].txt;
+    el.classList.add('ver');
+    el.style.setProperty('--cc', morto ? '#8a8796' : JOG[c < R.NEUTRO ? c : alvo].css);
+    el.querySelector('img').src = t === 'X' ? '' : iconeURL(t, c < R.NEUTRO ? c : 0);
+    el.querySelector('b').textContent = INFO[t].nome + (morto ? ' (peça morta)' : '');
+    el.querySelector('p').textContent = INFO[t].txt;
   }
   function atualizarHUD() {
     document.body.classList.toggle('em-jogo', jogoAtivo);
