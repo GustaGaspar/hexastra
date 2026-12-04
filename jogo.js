@@ -9,10 +9,10 @@
   const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
 
   const JOG = [
-    { nome: 'Branco', corpo: 0xf2eee6, brilho: 0xff8a1e, fig: 0xe04a06, emis: 0.5, halo: 0.4, rug: 0.4, met: 0.05, css: '#ffa23a' },
+    { nome: 'Branco', corpo: 0xf2eee6, brilho: 0xff8a1e, fig: 0xe04a06, emis: 0.5, halo: 0.4, rug: 0.4, met: 0.05, css: '#f1e6d2' },
     { nome: 'Preto', corpo: 0x17181f, brilho: 0x4fd6ff, fig: 0x4fd6ff, emis: 1.5, halo: 1, rug: 0.34, met: 0.25, css: '#5ad8ff' },
-    { nome: 'Jade', corpo: 0x163a2e, brilho: 0x4ff0a0, fig: 0x4ff0a0, emis: 1.4, halo: 1, rug: 0.34, met: 0.25, css: '#4ff0a0' },
-    { nome: 'Rubi', corpo: 0x3c1328, brilho: 0xff5c8f, fig: 0xff5c8f, emis: 1.4, halo: 1, rug: 0.34, met: 0.25, css: '#ff6f9c' },
+    { nome: 'Laranja', corpo: 0xe8701c, brilho: 0xffa24a, fig: 0xffb366, emis: 0.6, halo: 0.6, rug: 0.38, met: 0.1, css: '#ff8a2a' },
+    { nome: 'Amarelo', corpo: 0xf0c020, brilho: 0xffe066, fig: 0xffe680, emis: 0.55, halo: 0.6, rug: 0.38, met: 0.1, css: '#ffd23a' },
     { nome: 'Pulsar', corpo: 0x3a4270, brilho: 0xcfeeff, fig: 0xcfeeff, emis: 1.5, halo: 1, rug: 0.32, met: 0.3, css: '#cfeeff' }
   ];
   // nomes vêm do config.js (o que faltar usa o padrão)
@@ -719,6 +719,7 @@
 
   // ---------- interface ----------
   const icone = (t, c) => `<img class="ic" src="${iconeURL(t, c)}" alt="">`;
+  const recolhidas = new Set((() => { try { return JSON.parse(localStorage.getItem('hexastra.recolhidas')) || []; } catch (err) { return []; } })());
   function montarMaos() {
     const caixa = $('#maos');
     caixa.innerHTML = '';
@@ -727,12 +728,19 @@
       const el = document.createElement('aside');
       el.className = 'mao vidro'; el.id = 'mao' + c;
       el.style.setProperty('--c', JOG[c].css);
-      el.innerHTML = `<div class="cab"><i></i><span>${nomeLado(c)}</span><small></small></div><div class="lista">` +
-        R.ORDEM.map(t => `<button class="astro" data-t="${t}" title="${INFO[t].nome}">${icone(t, c)}<span class="nome">${INFO[t].nome}</span><span class="qtd"></span></button>`).join('') + '</div>';
+      el.classList.toggle('recolhida', recolhidas.has(c));
+      el.innerHTML = `<button class="cab" title="Mostrar ou esconder as peças"><i></i><span>${nomeLado(c)}</span><small></small><b class="seta">▾</b></button><div class="lista">` +
+        (R.CONJUNTOS[estado.pecas] || R.ORDEM).map(t => `<button class="astro" data-t="${t}" title="${INFO[t].nome}">${icone(t, c)}<span class="nome">${INFO[t].nome}</span><span class="qtd"></span></button>`).join('') + '</div>';
       el.querySelectorAll('.astro').forEach(b => {
         b.addEventListener('click', () => { if (c === estado.vez) selecionarMao(b.dataset.t); });
         b.addEventListener('mouseenter', () => { cartaoHover = { t: b.dataset.t, c }; atualizarCartao(); });
         b.addEventListener('mouseleave', () => { cartaoHover = null; atualizarCartao(); });
+      });
+      // tocar no nome esconde/mostra a reserva (libera a tela no celular)
+      el.querySelector('.cab').addEventListener('click', () => {
+        if (recolhidas.has(c)) recolhidas.delete(c); else recolhidas.add(c);
+        el.classList.toggle('recolhida', recolhidas.has(c));
+        try { localStorage.setItem('hexastra.recolhidas', JSON.stringify([...recolhidas])); } catch (err) { /* sem armazenamento */ }
       });
       caixa.appendChild(el);
     }
@@ -1030,7 +1038,7 @@
 
   function iniciar(refazer) {
     partida++;
-    estado = R.novoEstado(cfg.jogo, cfg.lados);
+    estado = R.novoEstado(cfg.jogo, cfg.lados, cfg.pecas);
     montarMaos();
     historico = []; vistas = new Map(); passes = 0; motivoEmpate = '';
     if (Array.isArray(refazer)) for (const a of refazer) refazerJogada(a);
@@ -1057,11 +1065,17 @@
       aoMudar(b.dataset.v);
     });
   }
-  const menu = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel: 'normal', lado: 0 };
+  const menu = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel: 'normal', lado: 0, pecas: 'todas' };
   const DICA_JOGO = {
     duelo: 'Um contra um.',
     duplas: preencher('Dois times de 2, peças em dobro e 2 {S+} por time. Basta {um:S} {S} cercad{o:S} para o time perder.') + ' Ordem: Branco 1, Preto 1, Branco 2, Preto 2. Parceiros não combinam jogadas.',
     todos: preencher('Cada um por si. Quem tiver {o:S} {S} cercad{o:S} sai e as peças dele ficam na mesa como peças mortas. Vence o último com {o:S} {S} livre.')
+  };
+  const NOME_PECAS = { todas: 'Todas as peças', oficiais: 'Sem fanmade', basico: 'Sem expansões' };
+  const DICA_PECAS = {
+    todas: 'Todos os 10 bichos, incluindo Libélula e Minhoca (criados pela casa).',
+    oficiais: 'Sem Libélula e Minhoca: só os bichos do jogo original e das expansões oficiais.',
+    basico: 'Só Abelha-rainha, Formiga, Gafanhoto, Aranha e Besouro.'
   };
   function ajustarMenu() {
     $('#gLados').classList.toggle('oculto-b', menu.jogo !== 'todos');
@@ -1072,6 +1086,8 @@
     $('#gNivel').classList.toggle('oculto-b', menu.modo === 'online');
     $('#gLado').classList.toggle('oculto-b', menu.modo === 'online');
     $('#dicaJogo').textContent = DICA_JOGO[menu.jogo];
+    $('#dicaPecas').textContent = DICA_PECAS[menu.pecas];
+    $('#resumoSala').innerHTML = [NOME_JOGO[menu.jogo] + (menu.jogo === 'todos' ? ' · ' + menu.lados : ''), vagasDe(menu.jogo, menu.lados) + ' jogadores', NOME_PECAS[menu.pecas]].map(x => '<span>' + x + '</span>').join('');
     const n = menu.jogo === 'todos' ? menu.lados : 2;
     if (menu.lado >= n) menu.lado = 0;
     const nomes = menu.jogo === 'duplas' ? ['Time Branco', 'Time Preto'] : JOG.slice(0, n).map(j => j.nome);
@@ -1082,6 +1098,7 @@
   segmento('#segLados', v => { menu.lados = Number(v); ajustarMenu(); });
   segmento('#segModo', v => { menu.modo = v; ajustarMenu(); });
   segmento('#segNivel', v => { menu.nivel = v; });
+  segmento('#segPecas', v => { menu.pecas = v; ajustarMenu(); });
   segmento('#segLado', v => { menu.lado = Number(v); });
   $('#bJogar').addEventListener('click', () => {
     som('sel');
@@ -1247,7 +1264,10 @@
     for (const id of ids) {
       const sala = salas[id], linha = document.createElement('div'), nome = document.createElement('b'), b = document.createElement('button');
       linha.className = 'sala';
-      nome.textContent = (sala.senha ? '🔒 ' : '') + sala.nome + ' · ' + NOME_JOGO[sala.jogo || 'duelo'] + ' ' + (sala.dentro || 1) + '/' + (sala.vagas || 2);
+      nome.textContent = (sala.senha ? '🔒 ' : '') + sala.nome;
+      const info = document.createElement('small');
+      info.textContent = NOME_JOGO[sala.jogo || 'duelo'] + ' · ' + (sala.dentro || 1) + '/' + (sala.vagas || 2) + ' jogadores · ' + NOME_PECAS[sala.pecas || 'todas'];
+      nome.appendChild(info);
       nome.title = sala.senha ? 'Sala com senha' : '';
       b.textContent = 'Entrar';
       b.addEventListener('click', () => {
@@ -1327,7 +1347,9 @@
       const sala = ON.refSala;
       if (!sala) return;
       sala.onDisconnect().remove();
-      sala.set(ON.dadosSala).then(() => { if (sessao === ON.sessao && ON.pronta) { const f = ON.pronta; ON.pronta = null; f(); } }, () => {});
+      sala.set(ON.dadosSala).then(() => {
+        // conjunto de peças vai à parte: se as regras do banco recusarem, a sala continua valendo
+        if (ON.pecas && ON.pecas !== 'todas') sala.child('pecas').set(ON.pecas).catch(() => {}); if (sessao === ON.sessao && ON.pronta) { const f = ON.pronta; ON.pronta = null; f(); } }, () => {});
     });
   }
   // na partida: avisa quando alguém cai e quando volta
@@ -1344,10 +1366,10 @@
   }
   const NOME_JOGO = { duelo: 'Duelo', duplas: 'Duplas', todos: 'Todos contra Todos' };
   const vagasDe = (jogo, lados) => (jogo === 'duplas' ? 4 : jogo === 'todos' ? (lados === 3 ? 3 : 4) : 2);
-  function comecarPartida(jogo, lados, ids) {
+  function comecarPartida(jogo, lados, ids, pecas) {
     clearTimeout(ON.prazo);
     ON.jogando = true; ON.jogadores = ids;
-    cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: ON.lado };
+    cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: ON.lado, pecas: pecas || 'todas' };
     salvarRetomar();
     vigiarJogadores(ids.length);
     iniciar();
@@ -1358,8 +1380,8 @@
     enviar({ t: 'sala', ids: ON.jogadores, vagas: v });
     if (n >= v) {
       tirarSala();
-      enviar({ t: 'inicio', ids: ON.jogadores, jogo: ON.jogo, lados: ON.lados });
-      comecarPartida(ON.jogo, ON.lados, ON.jogadores);
+      enviar({ t: 'inicio', ids: ON.jogadores, jogo: ON.jogo, lados: ON.lados, pecas: ON.pecas });
+      comecarPartida(ON.jogo, ON.lados, ON.jogadores, ON.pecas);
       return;
     }
     if (ON.dadosSala) { ON.dadosSala.dentro = n; if (ON.refSala) ON.refSala.child('dentro').set(n).catch(() => {}); }
@@ -1382,7 +1404,7 @@
         esp.onDisconnect().cancel(); esp.remove().catch(() => {});
         ON.lado = msg.ids.indexOf(ON.id);
         ligarPresenca();
-        comecarPartida(msg.jogo || 'duelo', msg.lados || 2, msg.ids);
+        comecarPartida(msg.jogo || 'duelo', msg.lados || 2, msg.ids, msg.pecas);
       } else if (msg.t === 'inicio' || (msg.t === 'ocupada' && msg.id === ON.id)) {
         sairOnline();
         statusOnline('Essa sala já está cheia ou a partida já começou.');
@@ -1411,7 +1433,7 @@
     if (sessao !== ON.sessao) return;
     ON.codigo = codigo; ON.lado = 0; ON.id = 'h' + Math.random().toString(36).slice(2, 8); ON.canal = canal; ON.host = true;
     ON.jogo = menu.jogo; ON.lados = menu.jogo === 'todos' ? menu.lados : menu.jogo === 'duplas' ? 4 : 2;
-    ON.vagas = vagasDe(ON.jogo, ON.lados); ON.jogadores = [ON.id];
+    ON.vagas = vagasDe(ON.jogo, ON.lados); ON.jogadores = [ON.id]; ON.pecas = menu.pecas;
     ON.ref = db.ref('partidas/' + canal);
     ON.refSala = db.ref('salas/' + codigo);
     ON.dadosSala = { nome, senha: !!senha, criada: firebase.database.ServerValue.TIMESTAMP, jogo: ON.jogo, vagas: ON.vagas, dentro: 1 };
@@ -1489,7 +1511,7 @@
     } catch (err) { return null; }
   }
   function salvarRetomar() {
-    try { localStorage.setItem('hexastra.retomar', JSON.stringify({ canal: ON.canal, lado: ON.lado, id: ON.id, host: ON.host, codigo: ON.codigo, jogo: cfg.jogo, lados: cfg.lados, total: ON.jogadores.length, t: Date.now() })); } catch (err) { /* sem armazenamento */ }
+    try { localStorage.setItem('hexastra.retomar', JSON.stringify({ canal: ON.canal, lado: ON.lado, id: ON.id, host: ON.host, codigo: ON.codigo, jogo: cfg.jogo, lados: cfg.lados, pecas: cfg.pecas, total: ON.jogadores.length, t: Date.now() })); } catch (err) { /* sem armazenamento */ }
     $('#retomarBox').classList.add('oculto-b');
   }
   function apagarRetomar() {
@@ -1529,7 +1551,7 @@
     const jogo = inicio.jogo || r.jogo || 'duelo', lados = inicio.lados || r.lados || 2, ids = inicio.ids || [];
     ON.ref = db.ref('partidas/' + r.canal); ON.canal = r.canal; ON.lado = r.lado; ON.id = r.id; ON.host = !!r.host;
     ON.codigo = r.codigo; ON.jogando = true; ON.jogadores = ids;
-    cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: r.lado };
+    cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: r.lado, pecas: inicio.pecas || r.pecas || 'todas' };
     iniciar(acoes);
     ouvirMsgs(ultima);
     ligarPresenca();

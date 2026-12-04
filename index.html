@@ -13,7 +13,7 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--fundo); color: var(--txt);
     font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; }
-  body[data-vez="1"] { --cor: var(--b); } body[data-vez="2"] { --cor: #4ff0a0; } body[data-vez="3"] { --cor: #ff6f9c; }
+  body[data-vez="1"] { --cor: var(--b); } body[data-vez="2"] { --cor: #ff8a2a; } body[data-vez="3"] { --cor: #ffd23a; }
   #cena { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; transition: opacity .32s; }
   button { font: inherit; color: inherit; cursor: pointer; }
   svg.ic, img.ic { width: 1em; height: 1em; display: block; }
@@ -87,6 +87,21 @@
   .astro:disabled { cursor: default; }
   .astro.vazio { opacity: .3; }
 
+
+  /* criar sala */
+  .cartao-sala { padding: 14px; border-radius: 14px; background: linear-gradient(160deg, rgba(120, 140, 255, .12), rgba(0, 0, 0, .25)); border: 1px solid var(--linha); }
+  .resumo { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .resumo span { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 162, 58, .14); border: 1px solid rgba(255, 162, 58, .35); color: #ffd7a8; }
+  .lista-salas .sala b small { display: block; font-weight: 400; font-size: 11.5px; color: var(--txt2); margin-top: 2px; }
+  .lista-salas .sala { padding: 9px 8px 9px 12px; }
+  /* reserva recolhível */
+  .mao .cab { background: none; border: 0; color: inherit; width: 100%; text-align: left; cursor: pointer; }
+  .mao .cab .seta { font-size: 12px; color: var(--txt2); transition: transform .3s; margin-left: 4px; }
+  .mao.recolhida .cab .seta { transform: rotate(-90deg); }
+  .mao .lista { transition: opacity .3s; }
+  .mao.recolhida .lista { display: none !important; }
+  .mao.recolhida { width: auto !important; }
+
   /* cartão do astro e avisos */
   #cartao { position: fixed; left: 50%; bottom: 18px; transform: translate(-50%, 0); width: min(540px, calc(100vw - 420px)); min-width: 300px; padding: 12px 16px;
     display: flex; gap: 14px; align-items: center; z-index: 4; transition: opacity .25s, transform .25s; }
@@ -141,21 +156,24 @@
     .acoes { gap: 2px; padding: 4px; }
     .acoes button { padding: 7px 8px; font-size: 12px; }
     #vez { top: 58px; max-width: 92vw; }
-    .mao { top: auto; transform: none; left: 8px !important; right: 8px !important; width: auto; flex-direction: row; align-items: center; padding: 7px; gap: 6px; border-radius: 14px; }
-    #mao0 { bottom: 8px; } #mao1 { bottom: 66px; }
+    /* celular: reservas grandes embaixo, em 2 linhas; toque no nome esconde */
+    .mao { top: auto; transform: none; left: 8px !important; right: 8px !important; width: auto; flex-direction: column; align-items: stretch; padding: 8px; gap: 6px; border-radius: 16px; }
+    .mao.recolhida { right: auto !important; padding: 4px; }
+    #mao0 { bottom: 8px; } #mao1 { bottom: auto; top: 118px; }
+    .acoes { max-width: calc(100vw - 52px); overflow-x: auto; scrollbar-width: none; }
     body.multi .mao, body.multi #mao0, body.multi #mao1, body.multi #mao2, body.multi #mao3 { top: auto; bottom: 8px; transform: none; width: auto; }
-    body.multi .mao .lista { display: flex; }
+    body.multi .mao .lista { display: grid; }
     body.em-jogo.multi .mao:not(.ativa) { opacity: 0; pointer-events: none; }
-    body.multi #cartao { bottom: 72px; } body.multi #aviso { bottom: 142px; }
-    .mao .cab { flex-direction: column; align-items: flex-start; gap: 2px; font-size: 11px; width: 74px; padding: 0 2px; flex: none; }
-    .mao .cab small { margin: 0; font-size: 10px; }
-    .mao .lista { flex-direction: row; flex: 1; gap: 4px; }
-    .astro { flex-direction: column; gap: 2px; padding: 5px 2px; }
-    .astro .nome { display: none; } .astro .qtd { padding: 0 4px; font-size: 10px; } .astro .ic { font-size: 17px; }
-    .mao .cab { width: 54px !important; } .mao .lista { gap: 2px !important; } .astro { padding: 4px 0 !important; min-width: 0; }
-    #cartao { bottom: 130px; width: calc(100vw - 16px); min-width: 0; padding: 9px 12px; }
+    body.em-jogo .mao { opacity: .9; }
+    .mao .cab { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; padding: 6px 8px; min-height: 36px; }
+    .mao .cab small { margin-left: auto; font-size: 12px; }
+    .mao .lista, body.multi .mao .lista { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .astro, body.multi .astro { flex-direction: column; gap: 3px; padding: 7px 2px; min-width: 0; min-height: 58px; justify-content: center; align-items: center; }
+    .astro .nome { display: none; } .astro .qtd, body.multi .astro .qtd { padding: 1px 7px; font-size: 12px; } .astro .ic { font-size: 32px; }
+    body.multi #cartao, #cartao { bottom: 150px; } body.multi #aviso, #aviso { bottom: 230px; }
+    body:has(#mao0.recolhida) #cartao { bottom: 64px; } body:has(#mao0.recolhida) #aviso { bottom: 150px; }
+    #cartao { width: calc(100vw - 16px); min-width: 0; padding: 9px 12px; }
     #cartao p { font-size: 12px; } #cartao .ic { font-size: 26px; }
-    #aviso { bottom: 200px; }
     .modal .caixa { padding: 22px 18px; }
     .logo { font-size: 24px; }
   }
@@ -199,12 +217,17 @@
       <p class="sub" id="dicaJogo" style="margin:8px 0 0;font-size:12.5px;text-align:left"></p></div>
     <div class="grupo oculto-b" id="gLados"><label>Jogadores</label>
       <div class="seg" id="segLados"><button data-v="3">3</button><button data-v="4" class="on">4</button></div></div>
+    <div class="grupo" id="gPecas"><label>Peças</label>
+      <div class="seg" id="segPecas"><button data-v="todas" class="on">Todas</button><button data-v="oficiais">Sem fanmade</button><button data-v="basico">Sem expansões</button></div>
+      <p class="sub" id="dicaPecas" style="margin:8px 0 0;font-size:12.5px;text-align:left"></p></div>
     <div class="grupo"><label>Quem joga</label>
       <div class="seg" id="segModo"><button data-v="cpu" class="on">Contra o computador</button><button data-v="2p">Todos na mesma tela</button><button data-v="online">Online</button><button data-v="demo">Assistir</button></div></div>
-    <div class="grupo oculto-b" id="gOnline"><label>Criar sala</label>
+    <div class="grupo oculto-b" id="gOnline">
+      <div class="cartao-sala"><label>Criar sala</label>
+      <div class="resumo" id="resumoSala"></div>
       <div class="campos"><input id="onNome" maxlength="24" placeholder="Nome da sala" aria-label="Nome da sala"><input id="onSenha" maxlength="20" type="password" placeholder="Senha (opcional)" aria-label="Senha da sala"></div>
       <p class="sub" id="onStatus" style="margin:0 0 8px;font-size:12.5px;text-align:left">Quem cria joga com Branco e começa. A sala aparece na lista abaixo e também tem um link para mandar.</p>
-      <div class="seg oculto-b" id="onLinkBox"><input id="onLink" readonly aria-label="Link da sala" style="flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font:inherit;font-size:12.5px;padding:0 8px"><button id="bCopiar" style="flex:0 0 auto">Copiar</button></div>
+      <div class="seg oculto-b" id="onLinkBox"><input id="onLink" readonly aria-label="Link da sala" style="flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font:inherit;font-size:12.5px;padding:0 8px"><button id="bCopiar" style="flex:0 0 auto">Copiar</button></div></div>
       <label style="margin-top:16px">Salas abertas</label>
       <div class="lista-salas" id="onLista"><p class="vazia">Procurando salas…</p></div>
       <div class="seg oculto-b" id="entrarBox"><input id="entrarSenha" maxlength="20" type="password" placeholder="Senha da sala" aria-label="Senha para entrar"><button id="bEntrarSenha" style="flex:0 0 auto">Entrar</button></div></div>
@@ -272,13 +295,13 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=16"></script>
-<script src="lib/three.min.js?v=16"></script>
-<script src="desenhos.js?v=16"></script>
-<script src="fundos.js?v=16"></script>
-<script src="sons.js?v=16"></script>
-<script src="regras.js?v=16"></script>
-<script src="ia.js?v=16"></script>
-<script src="jogo.js?v=16"></script>
+<script src="config.js?v=17"></script>
+<script src="lib/three.min.js?v=17"></script>
+<script src="desenhos.js?v=17"></script>
+<script src="fundos.js?v=17"></script>
+<script src="sons.js?v=17"></script>
+<script src="regras.js?v=17"></script>
+<script src="ia.js?v=17"></script>
+<script src="jogo.js?v=17"></script>
 </body>
 </html>

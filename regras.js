@@ -19,17 +19,20 @@
   const cfg = { prazoSol: 4, segundoSol: 8 };
 
   // modos: 'duelo' (2 lados), 'duplas' (2 times, 4 assentos, peças em dobro), 'todos' (3 ou 4, cada um por si)
-  function novoEstado(modo, lados) {
+  // conjuntos de peças: todas, sem fanmade (sem L e B) ou básico (sem expansões)
+  const CONJUNTOS = { todas: ORDEM, oficiais: ['S', 'F', 'G', 'E', 'C', 'J', 'R', 'M'], basico: ['S', 'F', 'G', 'E', 'C'] };
+  function novoEstado(modo, lados, pecas) {
     modo = modo || 'duelo';
+    const usar = CONJUNTOS[pecas] || ORDEM;
     const n = modo === 'todos' ? (lados === 3 ? 3 : 4) : 2, mult = modo === 'duplas' ? 2 : 1;
     const mao = [];
     for (let c = 0; c < n; c++) {
       const m = {};
-      for (const t of ORDEM) m[t] = QTD[t] * mult;
+      for (const t of ORDEM) m[t] = usar.indexOf(t) >= 0 ? QTD[t] * mult : 0;
       mao.push(m);
     }
     return {
-      modo, n, cel: new Map(), mao,
+      modo, n, pecas: CONJUNTOS[pecas] ? pecas : 'todas', cel: new Map(), mao,
       sois: mao.map(() => []), vivo: mao.map(() => true), feitas: mao.map(() => 0), postas: mao.map(() => 0),
       vez: 0, jogada: 0, fim: null, seq: 1, ult: null, levou: new Array(n).fill(null)
     };
@@ -39,7 +42,7 @@
     const cel = new Map();
     e.cel.forEach((pilha, k) => cel.set(k, pilha.slice()));
     return {
-      modo: e.modo, n: e.n, cel, mao: e.mao.map(m => Object.assign({}, m)),
+      modo: e.modo, n: e.n, pecas: e.pecas, cel, mao: e.mao.map(m => Object.assign({}, m)),
       sois: e.sois.map(s => s.slice()), vivo: e.vivo.slice(), feitas: e.feitas.slice(), postas: e.postas.slice(),
       vez: e.vez, jogada: e.jogada, fim: e.fim, seq: e.seq, ult: e.ult, levou: e.levou.slice()
     };
@@ -441,7 +444,7 @@
 
   const api = {
     DIRS, VIZ, CENTRO, ORDEM, QTD, SOBE, NEUTRO, EMPATE, cfg, chave, deChave, novoEstado, clonar, topo, dono, assento, proximoLado,
-    articulacoes, solObrigatorio, solProibido, desliza, locaisPor, motivoPreso, movimentos, caminho, acoes, cercado, solCercado,
+    CONJUNTOS, articulacoes, solObrigatorio, solProibido, desliza, locaisPor, motivoPreso, movimentos, caminho, acoes, cercado, solCercado,
     aplicar, desfazer, assinatura
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else raiz.Regras = api;
