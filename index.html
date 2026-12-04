@@ -95,11 +95,13 @@
   .lista-salas .sala b small { display: block; font-weight: 400; font-size: 11.5px; color: var(--txt2); margin-top: 2px; }
   .lista-salas .sala { padding: 9px 8px 9px 12px; }
   /* explicação da peça dentro da reserva */
-  .mao .info { display: none; gap: 8px; align-items: flex-start; padding: 8px; border-radius: 11px; background: rgba(0, 0, 0, .3); border: 1px solid color-mix(in srgb, var(--cc) 40%, transparent); animation: surgir .25s ease; }
+  /* fica fora da caixa (absoluta) para as peças não pularem quando aparece */
+  .mao .info { position: absolute; left: 0; right: 0; top: calc(100% + 8px); background: rgba(13, 17, 42, .92) !important; pointer-events: none; display: none; gap: 8px; align-items: flex-start; padding: 8px; border-radius: 11px; background: rgba(0, 0, 0, .3); border: 1px solid color-mix(in srgb, var(--cc) 40%, transparent); animation: surgir .25s ease; }
   .mao .info.ver { display: flex; }
   .mao .info .ic { width: 28px; height: 28px; flex: none; }
   .mao .info b { font-size: 13px; color: var(--cc); } .mao .info p { margin: 2px 0 0; font-size: 12px; line-height: 1.4; color: var(--txt2); }
-  .mao.recolhida .info { max-width: 260px; }
+  .mao.recolhida .info { width: 260px; right: auto; }
+  body.multi #mao0 .info, body.multi #mao1 .info { top: auto; bottom: calc(100% + 8px); }
   #cartao { display: none !important; }
   /* reserva recolhível */
   .mao .cab { background: none; border: 0; color: inherit; width: 100%; text-align: left; cursor: pointer; }
@@ -167,6 +169,7 @@
     .mao { top: auto; transform: none; left: 8px !important; right: 8px !important; width: auto; flex-direction: column; align-items: stretch; padding: 8px; gap: 6px; border-radius: 16px; }
     .mao.recolhida { right: auto !important; padding: 4px; }
     #mao0 { bottom: 8px; } #mao1 { bottom: auto; top: 118px; }
+    #mao0 .info, body.multi .mao .info { top: auto !important; bottom: calc(100% + 8px) !important; }
     .acoes { max-width: calc(100vw - 52px); overflow-x: auto; scrollbar-width: none; }
     body.multi .mao, body.multi #mao0, body.multi #mao1, body.multi #mao2, body.multi #mao3 { top: auto; bottom: 8px; transform: none; width: auto; }
     body.multi .mao .lista { display: grid; }
@@ -302,13 +305,13 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=18"></script>
-<script src="lib/three.min.js?v=18"></script>
-<script src="desenhos.js?v=18"></script>
-<script src="fundos.js?v=18"></script>
-<script src="sons.js?v=18"></script>
-<script src="regras.js?v=18"></script>
-<script src="ia.js?v=18"></script>
-<script src="jogo.js?v=18"></script>
+<script src="config.js?v=19"></script>
+<script src="lib/three.min.js?v=19"></script>
+<script src="desenhos.js?v=19"></script>
+<script src="fundos.js?v=19"></script>
+<script src="sons.js?v=19"></script>
+<script src="regras.js?v=19"></script>
+<script src="ia.js?v=19"></script>
+<script src="jogo.js?v=19"></script>
 </body>
 </html>
