@@ -118,6 +118,18 @@
     return oc(a + VIZ[(i + 5) % 6]) !== oc(a + VIZ[(i + 1) % 6]);
   }
 
+  // colocar a 1ª peça de c em n deixa algum outro jogador (ainda sem {S} na mesa) sem onde colocar?
+  function prendeAlguem(e, c, n) {
+    e.cel.set(n, [{ c, t: 'F', id: -1 }]);
+    let preso = false;
+    for (let d = 0; d < e.n && !preso; d++) {
+      if (d === c || !e.vivo[d] || !e.postas[d] || e.sois[d].length) continue;
+      if (!Object.keys(e.mao[d]).some(t => e.mao[d][t] > 0)) continue;
+      if (!locaisPor(e, d).length) preso = true;
+    }
+    e.cel.delete(n);
+    return preso;
+  }
   function locaisPor(e, c) {
     const res = [];
     if (!e.cel.size) return [CENTRO];
@@ -127,7 +139,9 @@
       e.cel.forEach((_, k) => {
         for (let i = 0; i < 6; i++) { const n = k + VIZ[i]; if (!e.cel.has(n) && !visto.has(n)) { visto.add(n); res.push(n); } }
       });
-      return res;
+      // e não pode deixar nenhum outro jogador sem lugar para colocar peça
+      const livres = res.filter(n => !prendeAlguem(e, c, n));
+      return livres.length ? livres : res;
     }
     e.cel.forEach((pilha, k) => {
       if (dono(e, pilha[pilha.length - 1]) !== c) return;
