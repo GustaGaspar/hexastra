@@ -104,6 +104,20 @@
     },
     B(t) { // escorregadio
       tom({ t, f: 330, f2: 110, dur: 0.32, vol: 0.12, onda: 'sine', vib: 25, vibF: 14, filtro: ['lowpass', 700] });
+    },
+    T(t) { // muitas patinhas em onda
+      for (let i = 0; i < 12; i++) ruido({ t: t + i * 0.028, dur: 0.018, vol: 0.08, f: 2600 + Math.sin(i) * 500, q: 6 });
+    },
+    A(t) { // correria estalada
+      for (let i = 0; i < 6; i++) ruido({ t: t + i * 0.045, dur: 0.03, vol: 0.14, f: 1500 + i * 90, q: 3 });
+      tom({ t: t + 0.05, f: 180, f2: 120, dur: 0.12, vol: 0.06, onda: 'triangle' });
+    },
+    Y(t) { // bzzz grave
+      tom({ t, f: 150, f2: 170, dur: 0.5, vol: 0.07, onda: 'sawtooth', ataque: 0.05, vib: 20, vibF: 40, filtro: ['lowpass', 900, 2] });
+    },
+    Q(t) { // gotinha que gruda
+      tom({ t, f: 520, f2: 260, dur: 0.18, vol: 0.08, onda: 'sine' });
+      tom({ t: t + 0.12, f: 300, f2: 420, dur: 0.16, vol: 0.06, onda: 'triangle' });
     }
   };
 

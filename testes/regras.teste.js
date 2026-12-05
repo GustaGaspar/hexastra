@@ -39,11 +39,11 @@ function conectado(e) {
 {
   const e = R.novoEstado();
   const a = R.acoes(e);
-  ok(a.length === 9 && !a.some(x => x.t === 'S') && a.every(x => x.tipo === 'por' && x.para === K(0, 0)), 'primeira peça: qualquer bicho menos a Rainha, no meio da mesa');
+  ok(a.length === 13 && !a.some(x => x.t === 'S') && a.every(x => x.tipo === 'por' && x.para === K(0, 0)), 'primeira peça: qualquer bicho menos a Rainha, no meio da mesa');
   ok(!a.some(x => x.tipo === 'mover'), 'sem Sol na mesa não há movimento');
   R.aplicar(e, { tipo: 'por', t: 'L', para: K(0, 0) });
   const b = R.acoes(e);
-  ok(b.length === 54 && b.every(x => R.VIZ.includes(x.para - K(0, 0))), '1ª peça do rival entra encostada na peça dele');
+  ok(b.length === 78 && b.every(x => R.VIZ.includes(x.para - K(0, 0))), '1ª peça do rival entra encostada na peça dele');
   R.aplicar(e, { tipo: 'por', t: 'L', para: K(1, 0) });
   const locais = txt(R.locaisPor(e, 0));
   ok(iguais(locais, ['-1,0', '-1,1', '0,-1']), 'depois: encosta no seu e não encosta no rival -> ' + locais);
@@ -171,7 +171,7 @@ function conectado(e) {
 // ---------- todos os motivos de o Tatuzinho não levar uma peça ----------
 {
   const e = montar([[-1, 0, 'bS'], [0, 0, 'aS'], [1, 0, 'aR']], 0);
-  e.ult = { id: e.cel.get(K(0, 0))[0].id };
+  e.ult = { ids: [e.cel.get(K(0, 0))[0].id], tonto: [] };
   ok(iguais(R.motivosNaoLeva(e, K(1, 0), K(0, 0)), ['acabou', 'ponte']), 'acabou de se mexer e segura a mesa: os dois motivos');
   ok(R.motivoNaoLeva(e, K(1, 0), K(0, 0)) === 'acabou', 'motivoNaoLeva continua dando o primeiro');
 }
@@ -271,13 +271,74 @@ function conectado(e) {
   ok(e.fim === null && e.cel.has(K(1, 1)), 'desfazer volta tudo');
 }
 
+// ---------- Centopeia ----------
+{
+  const e = montar([[0, 0, 'aS'], [1, 0, 'aT'], [2, 0, 'bS'], [-1, 0, 'bF']]);
+  const ms = R.movimentos(e, K(1, 0));
+  ok(ms.length === 2 && ms.every(m => m.troca), 'Centopeia com vizinhas só troca (não anda) e troca mesmo segurando o ninho');
+  const u = R.aplicar(e, Object.assign({ tipo: 'mover', de: K(1, 0) }, ms.find(m => m.para === K(2, 0))));
+  ok(R.topo(e, K(2, 0)).t === 'T' && R.topo(e, K(1, 0)).t === 'S' && e.sois[1][0] === K(1, 0), 'troca as duas peças de lugar');
+  ok(R.motivoPreso(e, K(1, 0)) === 'tonto' && R.motivoPreso(e, K(2, 0)) === 'tonto', 'as duas ficam tontas');
+  R.desfazer(e, u);
+  ok(R.topo(e, K(1, 0)).t === 'T' && e.sois[1][0] === K(2, 0), 'desfazer a troca');
+  const e2 = montar([[0, 0, 'aS'], [1, 0, 'aT+bC'], [1, -1, 'aT'], [-1, 0, 'bS']]);
+  const m2 = R.movimentos(e2, K(1, -1));
+  ok(m2.some(m => m.troca && m.para === K(0, 0)) && !m2.some(m => m.para === K(1, 0)), 'não troca com pilha');
+  const e3 = montar([[0, 0, 'aS'], [1, 0, 'aT'], [2, 0, 'bS'], [3, -1, 'aB'], [2, -1, 'bG']], 0);
+  ok(!R.movimentos(e3, K(1, 0)).some(m => m.para === K(2, -1)), 'não troca com peça presa pela Minhoca');
+}
+
+// ---------- Barata ----------
+{
+  const e = montar([[0, 0, 'aS'], [1, 0, 'aF'], [2, 0, 'bG'], [-1, 0, 'aA'], [3, 0, 'bS']]);
+  const al = alvos(e, -1, 0);
+  ok(al.includes('2,-1') && !al.includes('3,-1') && !al.includes('3,0'), 'Barata anda só por cima das peças dela -> ' + al);
+  ok(R.movimentos(e, K(-1, 0)).every(m => !e.cel.has(m.para)), 'e sempre termina no chão');
+  const e2 = montar([[0, 0, 'bS'], [-1, 0, 'aA'], [1, 0, 'aS']]);
+  ok(alvos(e2, -1, 0).length === 0, 'sem peça sua encostada, a Barata não se move');
+}
+
+// ---------- Mosca ----------
+{
+  const e = montar([[0, 0, 'aS'], [1, 0, 'aY'], [-1, 0, 'aY'], [0, 1, 'bS']]);
+  const ms = R.movimentos(e, K(1, 0)), duas = ms.filter(m => m.de2 !== undefined);
+  ok(ms.some(m => m.de2 === undefined) && duas.length > 0, 'Mosca anda 2 ou divide 1 + 1 com a outra');
+  const a = Object.assign({ tipo: 'mover', de: K(1, 0) }, duas[0]), antes = R.assinatura(e);
+  const u = R.aplicar(e, a);
+  ok(R.topo(e, a.para).t === 'Y' && R.topo(e, a.para2).t === 'Y' && conectado(e), 'as duas Moscas andam 1 casa');
+  R.desfazer(e, u);
+  ok(R.assinatura(e) === antes, 'desfazer a Mosca dupla');
+  const e2 = montar([[0, 0, 'aS'], [1, 0, 'aY'], [0, 1, 'bS']]);
+  ok(R.movimentos(e2, K(1, 0)).every(m => m.de2 === undefined), 'com uma Mosca só, só anda 2');
+  const e3 = montar([[0, 0, 'aS'], [1, 0, 'aM'], [1, -1, 'aY'], [-1, 0, 'aY'], [0, 1, 'bS']]);
+  ok(R.movimentos(e3, K(1, 0)).some(m => m.de2 !== undefined), 'Mosquito copiando a Mosca divide o passo com uma Mosca');
+}
+
+// ---------- Carrapato ----------
+{
+  const e = montar([[0, 0, 'aS'], [1, 0, 'aQ'], [2, 0, 'bG'], [0, 1, 'bS']]);
+  const ms = R.movimentos(e, K(1, 0));
+  ok(ms.some(m => m.ctrl === K(1, 0) && m.de === K(2, 0) && m.para === K(-1, 0)), 'Carrapato faz o Gafanhoto rival saltar');
+  ok(ms.some(m => m.ctrl !== undefined && m.de === K(0, 1)), 'pode controlar a Abelha-rainha rival');
+  const a = Object.assign({ tipo: 'mover', de: K(2, 0) }, ms.find(m => m.de === K(2, 0)));
+  R.aplicar(e, a);
+  ok(R.motivoPreso(e, K(-1, 0)) === 'tonto', 'peça controlada fica tonta');
+  const e2 = montar([[0, 0, 'aS'], [1, 0, 'aQ'], [2, 0, 'bR'], [3, 0, 'bS'], [2, -1, 'aF']]);
+  ok(R.movimentos(e2, K(1, 0)).some(m => m.ctrl !== undefined && m.leva !== undefined), 'controla o Tatuzinho rival com o poder dele');
+  const e3 = montar([[0, 0, 'aS'], [1, 0, 'aQ'], [2, 0, 'bQ'], [3, 0, 'bS']]);
+  ok(!R.movimentos(e3, K(1, 0)).some(m => m.ctrl !== undefined && m.de === K(2, 0) && m.ctrl !== K(1, 0)), 'não encadeia controle');
+}
+
 // ---------- quantidades ----------
 {
   const e0 = R.novoEstado();
-  ok(Object.keys(e0.mao[0]).length === 10 && Object.values(e0.mao[0]).reduce((x, y) => x + y, 0) === 16, '10 tipos e 16 peças por jogador');
+  ok(Object.keys(e0.mao[0]).length === 14 && Object.values(e0.mao[0]).reduce((x, y) => x + y, 0) === 21, '14 tipos e 21 peças por jogador');
+  ok(e0.mao[0].Y === 2 && e0.mao[0].T === 1 && e0.mao[0].A === 1 && e0.mao[0].Q === 1, 'peças novas: 2 Moscas, o resto 1');
+  const p0 = R.novoEstado('duelo', 2, 'FT');
+  ok(p0.mao[0].S === 1 && p0.mao[0].F === 3 && p0.mao[0].T === 1 && p0.mao[0].G === 0, 'personalizado: só as peças escolhidas (e a Abelha-rainha sempre)');
   ok(e0.mao[0].S === 1 && e0.mao[0].E === 2 && e0.mao[0].C === 2 && e0.mao[0].G === 3 && e0.mao[0].F === 3, 'quantidades de cada bicho');
   const d0 = R.novoEstado('duplas');
-  ok(Object.values(d0.mao[0]).reduce((x, y) => x + y, 0) === 32, 'duplas: 32 peças por time');
+  ok(Object.values(d0.mao[0]).reduce((x, y) => x + y, 0) === 42, 'duplas: 42 peças por time');
 }
 
 // ---------- modos da casa ----------
@@ -332,9 +393,11 @@ function conectado(e) {
     const e = R.novoEstado(md[0], md[1]);
     let total0 = 0; e.cel.forEach(p => { total0 += p.length; }); e.mao.forEach(m => { total0 += Object.values(m).reduce((x, y) => x + y, 0); });
     for (let n = 0; n < 160 && e.fim === null; n++) {
+      const antes0 = R.assinatura(e);
       const lista = R.acoes(e);
       const a = lista[Math.floor(Math.random() * lista.length)];
       const antes = R.assinatura(e);
+      if (antes !== antes0) quebras++;
       const u = R.aplicar(e, a);
       R.desfazer(e, u);
       if (R.assinatura(e) !== antes) quebras++;

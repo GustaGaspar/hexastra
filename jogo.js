@@ -19,7 +19,8 @@
   const PADRAO = {
     S: ['Abelha-rainha', 'Abelhas-rainhas', true], F: ['Formiga', 'Formigas', true], G: ['Gafanhoto', 'Gafanhotos', false],
     E: ['Aranha', 'Aranhas', true], C: ['Besouro', 'Besouros', false], J: ['Joaninha', 'Joaninhas', true],
-    R: ['Tatuzinho', 'Tatuzinhos', false], M: ['Mosquito', 'Mosquitos', false], L: ['Libélula', 'Libélulas', true], B: ['Minhoca', 'Minhocas', true]
+    R: ['Tatuzinho', 'Tatuzinhos', false], M: ['Mosquito', 'Mosquitos', false], L: ['Libélula', 'Libélulas', true], B: ['Minhoca', 'Minhocas', true],
+    T: ['Centopeia', 'Centopeias', true], A: ['Barata', 'Baratas', true], Y: ['Mosca', 'Moscas', true], Q: ['Carrapato', 'Carrapatos', false]
   };
   const CFG = (window.HEXASTRA_CONFIG && window.HEXASTRA_CONFIG.pecas) || {};
   const PC = {};
@@ -45,8 +46,12 @@
     C: 'Anda 1 espaço e pode subir em cima de outra peça (cobre e trava a de baixo) ou descer para um espaço vazio ao lado. Não passa entre duas pilhas da altura dele ou mais altas.',
     J: '3 passos: 2 por cima de outras peças e 1 descendo para um espaço vazio.',
     R: 'Ou anda 1 espaço deslizando, ou fica parad{o:R} e muda uma peça vizinha (sozinha no chão) para outro espaço vazio em volta {dele:R}, sem partir o ninho. Clique {nele:R}, depois na peça marcada e no lugar novo dela.',
-    M: 'Na sua vez, copia o movimento de qualquer peça encostada {nele:M} (menos outr{o:M} {M}). Encostad{o:M} n{o:B} {B}, na sua vez também vira {B}. Em cima do ninho, anda como {C}.',
+    M: 'Na sua vez, copia o movimento de qualquer peça encostada {nele:M} (menos outr{o:M} {M}). Copia também os poderes ({R}, {T}, {Q}). Copiando {um:Y} {Y}, anda 2 espaços, ou 1 junto com {um:Y} {Y} sua. Encostad{o:M} n{o:B} {B}, na sua vez também vira {B}. Em cima do ninho, anda como {C}.',
     L: 'Voa por cima do ninho e para exatamente 2 espaços à frente: em cima de uma peça (prende a de baixo) ou no chão encostad{o:L} no ninho.',
+    T: 'Fica parad{o:T} e troca de lugar com uma peça vizinha do chão, sem nada em cima, de qualquer cor (vale mesmo em fresta apertada e segurando o ninho). As duas ficam tontas na jogada seguinte. Só anda 1 espaço deslizando se não tiver com quem trocar.',
+    A: 'Sobe numa peça sua encostada, anda quantos espaços quiser só por cima de pilhas com peça sua no topo e desce num espaço vazio. Nunca termina em cima do ninho.',
+    Y: 'Anda exatamente 2 espaços deslizando, sem voltar. Com duas {Y+} na mesa, pode mover cada uma 1 espaço na mesma vez.',
+    Q: 'Ou anda 1 espaço deslizando, ou fica parad{o:Q} e faz uma jogada completa com uma peça rival encostada {nele:Q}, com o movimento e o poder dela. A peça controlada fica tonta na jogada seguinte.',
     B: 'Anda 1 espaço, deslizando. Peças rivais encostadas {nele:B} não se movem ({o:S} {S} rival escapa). {C} ou {L} em cima {dele:B} desfaz o nó.'
   };
   for (const t of R.ORDEM) INFO[t] = { nome: PC[t].nome, txt: preencher(INFO[t]) };
@@ -56,8 +61,8 @@
     gravidade: preencher('Presa: tem {um:B} {B} rival encostad{o:B} nela.'),
     semSol: preencher('Enquanto {o:S} {seu:S} {S} não estiver na mesa, você só pode colocar peças.'),
     morto: 'Peça morta: não tem dono e ninguém move.',
-    tonto: preencher('{O:R} {R} acabou de mudar essa peça de lugar: ela não se mexe nesta jogada.'),
-    semLeva: preencher('Como {ele:R} não pode sair, só poderia mudar uma vizinha de lugar, e nenhuma pode ser levada agora.'),
+    tonto: 'Essa peça foi mexida por um poder na última jogada: ela não se mexe nesta.',
+    semLeva: 'Como não pode sair do lugar, só poderia usar o poder parado, e agora nenhuma peça vizinha serve para isso.',
     semCopia: preencher('{O:M} {M} copia quem encosta {nele:M}, e agora só encosta em outr{o:M} {M}.'),
     semSaida: 'Não tem para onde ir: os espaços em volta estão ocupados ou apertados demais para ela passar.'
   };
@@ -552,8 +557,9 @@
     tween(0.34, x => { if (o.ver === v) o.g.position.x = base.x + Math.sin(x * Math.PI * 5) * 0.07 * (1 - x); }, facil.lin);
   }
   function limparSelecao() {
-    if (sel && (sel.tipo === 'peca' || sel.tipo === 'leva' || sel.tipo === 'poe')) levantar(sel.k, false);
+    if (sel && (sel.tipo === 'peca' || sel.tipo === 'leva' || sel.tipo === 'mosca')) levantar(sel.k, false);
     if (sel && sel.x !== undefined) levantar(sel.x, false);
+    fecharEscolha();
     sel = null; alvos = new Map(); marcDes = 0; hoverK = null;
     atualizarHUD();
   }
@@ -587,14 +593,84 @@
     limparSelecao();
     const pk = estado.cel.get(k), tp = pk[pk.length - 1].t;
     const carrega = pk.length === 1 && (tp === 'R' || (tp === 'M' && R.VIZ.some(d => { const q = R.topo(estado, k + d); return q && q.t === 'R'; })));
-    sel = { tipo: 'peca', k, movs, leva: movs.some(m => m.leva !== undefined), carrega };
-    alvos = new Map();
-    for (const m of movs) {
-      if (m.leva === undefined) alvos.set(m.para, { tipo: 'mover', de: k, para: m.para });
-      else alvos.set(m.leva, { tipo: 'etapa', x: m.leva });
-    }
+    sel = { tipo: 'peca', k, movs, carrega };
+    montarAlvos(movs);
     levantar(k, true); mostrarMarcadores(); atualizarHUD(); som('sel');
   }
+  // cada jogada começa clicando numa casa: o destino, a peça a levar ou trocar, ou a peça rival a controlar
+  const tipoMov = m => (m.ctrl !== undefined ? 'ctrl' : m.troca ? 'troca' : m.leva !== undefined ? 'leva' : m.de2 !== undefined ? 'dupla' : 'mover');
+  const casaMov = m => (m.ctrl !== undefined ? m.de : m.leva !== undefined ? m.leva : m.para);
+  const acaoDe = m => Object.assign({ tipo: 'mover', de: sel.k }, m, sel.ctrl !== undefined ? { ctrl: sel.ctrl } : {});
+  function montarAlvos(movs) {
+    alvos = new Map();
+    for (const m of movs) {
+      const c = casaMov(m), g = alvos.get(c) || { tipo: 'grupo', ops: {} };
+      (g.ops[tipoMov(m)] = g.ops[tipoMov(m)] || []).push(m);
+      alvos.set(c, g);
+    }
+    // jogada simples: o clique já joga
+    alvos.forEach((g, c) => {
+      const tipos = Object.keys(g.ops);
+      if (tipos.length === 1 && (tipos[0] === 'mover' || tipos[0] === 'troca') && g.ops[tipos[0]].length === 1) alvos.set(c, acaoDe(g.ops[tipos[0]][0]));
+    });
+  }
+  const ROTULO = {
+    troca: () => 'Trocar de lugar', leva: () => 'Mudar essa peça de lugar', ctrl: () => 'Controlar essa peça',
+    dupla: () => preencher('Andar 1 casa e mover outr{o:Y} {Y}')
+  };
+  function escolherGrupo(c, g) {
+    const tipos = Object.keys(g.ops);
+    // Mosca: a casa serve para andar 2 e também para andar 1 + a outra Mosca
+    if (tipos.length === 2 && g.ops.mover && g.ops.dupla) return dupla(c, g.ops.dupla, acaoDe(g.ops.mover[0]));
+    if (tipos.length === 1) return usarTipo(tipos[0], c, g.ops[tipos[0]]);
+    mostrarEscolha(tipos.map(t => ({ txt: t === 'mover' ? (estado.cel.has(c) ? 'Subir em cima' : 'Mover para cá') : ROTULO[t](), f: () => usarTipo(t, c, g.ops[t]) })));
+  }
+  function usarTipo(t, c, ops) {
+    if (t === 'mover' || t === 'troca') jogar(acaoDe(ops[0]));
+    else if (t === 'leva') etapa({ x: c });
+    else if (t === 'ctrl') controle(c, ops);
+    else if (t === 'dupla') dupla(c, ops, null);
+  }
+  // Carrapato: escolheu a peça rival; agora escolhe a jogada dela
+  function controle(x, ops) {
+    const kq = sel.k;
+    levantar(kq, false);
+    const movs = ops.map(m => { const n = Object.assign({}, m); delete n.ctrl; delete n.de; return n; });
+    sel = { tipo: 'peca', k: x, movs, ctrl: kq };
+    montarAlvos(movs);
+    levantar(x, true); mostrarMarcadores(); atualizarHUD(); som('sel');
+  }
+  // Mosca: anda 1 casa (fica marcada) e escolhe a outra Mosca e a casa dela
+  function dupla(n, ops, fim) {
+    const k = sel.k, o = pecaDoTopo(k);
+    sel = { tipo: 'mosca', k, meio: n, movs: ops, fim, ctrl: sel.ctrl };
+    if (o) { const p = pos(n, 0); p.y += 0.3; irPara(o, p, 0.2); }
+    const parceiras = [...new Set(ops.map(m => m.de2))];
+    if (parceiras.length === 1) return parceira(parceiras[0]);
+    alvos = new Map(parceiras.map(b => [b, { tipo: 'parceira', b }]));
+    mostrarMarcadores(); atualizarHUD(); som('sel');
+  }
+  function parceira(b) {
+    if (sel.x !== undefined) levantar(sel.x, false);
+    sel.x = b;
+    alvos = new Map();
+    for (const m of sel.movs) if (m.de2 === b) alvos.set(m.para2, Object.assign(acaoDe(m), { nivel: 0 }));
+    levantar(b, true); mostrarMarcadores(); atualizarHUD(); som('sel');
+  }
+  // escolha entre jogadas que começam na mesma casa
+  function mostrarEscolha(ops) {
+    let el = $('#escolha');
+    if (!el) { el = document.createElement('div'); el.id = 'escolha'; el.className = 'vidro'; document.body.appendChild(el); }
+    el.textContent = '';
+    for (const o of ops.concat([{ txt: 'Cancelar', f: limparSelecao, sec: true }])) {
+      const b = document.createElement('button');
+      b.textContent = o.txt; if (o.sec) b.className = 'sec';
+      b.addEventListener('click', () => { fecharEscolha(); som('sel'); o.f(); });
+      el.appendChild(b);
+    }
+    el.classList.add('ver');
+  }
+  function fecharEscolha() { const el = $('#escolha'); if (el) el.classList.remove('ver'); }
   // todos os motivos (em texto) de a peça em k não poder se mexer
   function motivosPeca(k, art, movs) {
     const c = estado.vez, lista = [];
@@ -604,8 +680,9 @@
     for (const m of ms) if (!(obriga && m === 'semSol')) lista.push(MOTIVO[m]);
     if (!movs.length) {
       const pk = estado.cel.get(k), p = pk[pk.length - 1];
-      const tatu = pk.length === 1 && (p.t === 'R' || (p.t === 'M' && R.VIZ.some(d => { const q = R.topo(estado, k + d); return q && q.t === 'R'; })));
-      if (ms.length === 1 && ms[0] === 'ponte' && tatu) lista.push(MOTIVO.semLeva);
+      // quem tem poder parado (Tatuzinho, Centopeia, Carrapato, ou o Mosquito copiando)
+      const parado = pk.length === 1 && ['R', 'T', 'Q'].some(t => p.t === t || (p.t === 'M' && R.VIZ.some(d => { const q = R.topo(estado, k + d); return q && q.t === t; })));
+      if (ms.length === 1 && ms[0] === 'ponte' && parado) lista.push(MOTIVO.semLeva);
       else if (!ms.length) {
         const copia = p.t === 'M' && pk.length === 1 && !R.VIZ.some(d => { const q = R.topo(estado, k + d); return q && q.t !== 'M'; });
         lista.push(copia ? MOTIVO.semCopia : MOTIVO.semSaida);
@@ -616,9 +693,9 @@
   // Tatuzinho: escolhe a peça vizinha, depois onde ela fica em volta dele
   function etapa(a) {
     const s = sel, k = s.k;
-    sel = { tipo: 'leva', k, x: a.x, movs: s.movs };
+    sel = { tipo: 'leva', k, x: a.x, movs: s.movs, ctrl: s.ctrl };
     alvos = new Map();
-    for (const m of s.movs) if (m.leva === a.x) alvos.set(m.poe, Object.assign({ tipo: 'mover', de: k, nivel: 0 }, m));
+    for (const m of s.movs) if (m.leva === a.x) alvos.set(m.poe, Object.assign(acaoDe(m), { nivel: 0 }));
     levantar(a.x, true);
     mostrarMarcadores(); atualizarHUD(); som('sel');
   }
@@ -662,9 +739,13 @@
       if (h && h.peca && jogoAtivo) { sel = { tipo: 'ver', k: h.k }; atualizarHUD(); } else if (sel && sel.tipo === 'ver') { sel = null; atualizarHUD(); }
       return;
     }
+    // Mosca andando 1 casa: clicar nela de novo termina ali (quando também dá para andar 2)
+    if (sel && sel.tipo === 'mosca' && h && h.peca && h.k === sel.k) { if (sel.fim) jogar(sel.fim); else limparSelecao(); return; }
     if (h && alvos.has(h.k) && !(sel.tipo === 'peca' && sel.k === h.k)) {
       const a = alvos.get(h.k);
-      if (a.tipo === 'etapa') etapa(a); else jogar(a);
+      if (a.tipo === 'grupo') escolherGrupo(h.k, a);
+      else if (a.tipo === 'parceira') parceira(a.b);
+      else jogar(a);
       return;
     }
     if (h && h.peca) {
@@ -777,7 +858,7 @@
       el.style.setProperty('--c', JOG[c].css);
       el.classList.toggle('recolhida', recolhidas.has(c));
       el.innerHTML = `<button class="cab" title="Mostrar ou esconder as peças"><i></i><span>${nomeLado(c)}</span><span class="rel"></span><small></small><b class="seta">▾</b></button><div class="info"><img class="ic" alt=""><div><b></b><p></p></div></div><div class="lista">` +
-        (R.CONJUNTOS[estado.pecas] || R.ORDEM).map(t => `<button class="astro" data-t="${t}" title="${INFO[t].nome}">${icone(t, c)}<span class="nome">${INFO[t].nome}</span><span class="qtd"></span></button>`).join('') + '</div>';
+        R.conjunto(estado.pecas).map(t => `<button class="astro" data-t="${t}" title="${INFO[t].nome}">${icone(t, c)}<span class="nome">${INFO[t].nome}</span><span class="qtd"></span></button>`).join('') + '</div>';
       el.querySelectorAll('.astro').forEach(b => {
         b.addEventListener('click', () => { if (c === estado.vez) selecionarMao(b.dataset.t); });
         b.addEventListener('mouseenter', () => { cartaoHover = { t: b.dataset.t, c }; atualizarCartao(); });
@@ -832,7 +913,9 @@
       if (pendente) { nome = 'Sua jogada'; dica = 'Clique na peça de novo para confirmar (' + faltaConfirmar + ')'; }
       else if (travado()) dica = quem + ' está pensando…';
       else if (sel && sel.tipo === 'mao') dica = sel.t === 'S' && obrigaSol() ? preencher(estado.sois[v].length ? 'Coloque {o:S} segund{o:S} {S} do time' : '4ª jogada: coloque {o:S} {seu:S} {S}') : 'Escolha onde colocar: ' + INFO[sel.t].nome;
-      else if (sel && sel.tipo === 'peca') dica = sel.leva ? 'Escolha para onde mover, ou clique numa peça marcada para mudá-la de lugar' : 'Escolha para onde mover';
+      else if (sel && sel.tipo === 'peca' && sel.ctrl !== undefined) dica = 'Controlando a peça rival: escolha a jogada dela';
+      else if (sel && sel.tipo === 'peca') dica = sel.movs.some(m => m.leva !== undefined || m.troca || m.ctrl !== undefined) ? 'Escolha para onde mover, ou clique numa peça marcada para usar o poder' : 'Escolha para onde mover';
+      else if (sel && sel.tipo === 'mosca') dica = sel.x === undefined ? preencher('Escolha a outr{o:Y} {Y} que anda 1 casa') : preencher('Escolha a casa d{o:Y} outr{o:Y} {Y}') + (sel.fim ? ' (ou clique na primeira de novo para parar ali)' : '');
       else if (sel && sel.tipo === 'leva') dica = preencher('Escolha onde deixar a peça, em volta {do:' + R.topo(estado, sel.k).t + '} {' + R.topo(estado, sel.k).t + '}');
       else if (humano) dica = 'Coloque um bicho novo ou mova um dos seus';
     }
@@ -879,6 +962,31 @@
 
   // ---------- movimento animado ----------
   async function animarMovimento(a) {
+    // Centopeia: as duas peças trocam de lugar ao mesmo tempo
+    if (a.troca) {
+      const o1 = pecaDoTopo(a.de), o2 = pecaDoTopo(a.para), v1 = ++o1.ver, v2 = ++o2.ver;
+      const A1 = o1.g.position.clone(), A2 = o2.g.position.clone(), B1 = pos(a.para, 0), B2 = pos(a.de, 0);
+      som('mover', o1.p.t);
+      await tween(0.6, x => {
+        const s = Math.sin(x * Math.PI);
+        if (o1.ver === v1) { o1.g.position.lerpVectors(A1, B1, x); o1.g.position.y += s * 0.75; }
+        if (o2.ver === v2) { o2.g.position.lerpVectors(A2, B2, x); o2.g.position.y += s * 0.3; }
+      }, facil.io);
+      o1.k = a.para; o2.k = a.de;
+      return;
+    }
+    await animarPasso(a);
+    // Mosca dupla: depois a outra Mosca anda 1 casa
+    if (a.de2 !== undefined) {
+      const o = pecaDoTopo(a.de2);
+      if (!o) return;
+      const v = ++o.ver, ini = o.g.position.clone(), fim = pos(a.para2, 0);
+      som('mover', o.p.t);
+      await tween(0.32, x => { if (o.ver === v) { o.g.position.lerpVectors(ini, fim, x); o.g.position.y += Math.sin(x * Math.PI) * 0.22; } }, facil.io);
+      o.k = a.para2; o.nivel = 0;
+    }
+  }
+  async function animarPasso(a) {
     // Tatuzinho parado: só a peça vizinha pula para o outro lado dele
     if (a.leva !== undefined && a.para === a.de) {
       const o2 = pecaDoTopo(a.leva), v2 = ++o2.ver, A = o2.g.position.clone(), B = pos(a.poe, 0);
@@ -913,9 +1021,9 @@
     }
     let cam = null;
     // quem anda pelo chão mostra o caminho real, casa por casa (Aranha sempre 3 passos)
-    if (o.nivel === 0 && nivelFim === 0 && (t === 'F' || t === 'E' || t === 'M')) {
-      if (t !== 'F') cam = R.caminho(estado, a.de, a.para, 3);
-      if (t !== 'E' && (!cam || cam.length < 4)) cam = R.caminho(estado, a.de, a.para, 0);
+    if (o.nivel === 0 && nivelFim === 0 && a.de2 === undefined && (t === 'F' || t === 'E' || t === 'M' || t === 'Y')) {
+      if (t !== 'F') cam = R.caminho(estado, a.de, a.para, t === 'Y' ? 2 : 3);
+      if (t !== 'E' && t !== 'Y' && (!cam || cam.length < 4)) cam = R.caminho(estado, a.de, a.para, 0);
     }
     if (cam && cam.length > 2) {
       // anda casa a casa pela borda do ninho
@@ -926,7 +1034,7 @@
         await tween(0.16, x => { if (o.ver !== v) return; o.g.position.lerpVectors(A, B, x); o.g.position.y += Math.sin(x * Math.PI) * 0.08; }, facil.lin);
       }
     } else {
-      const alt = t === 'L' ? 1.4 : t === 'J' ? 1.1 : t === 'G' ? 0.5 + salto * 0.12 : t === 'C' ? 0.4 : 0.22;
+      const alt = t === 'L' ? 1.4 : t === 'J' || t === 'A' ? 1.1 : t === 'G' ? 0.5 + salto * 0.12 : t === 'C' ? 0.4 : 0.22;
       await arco(limitar(0.3 + salto * 0.06, 0.32, 0.85), alt);
     }
     if (levada) await levada;
@@ -1157,12 +1265,43 @@
     duplas: preencher('Dois times de 2, peças em dobro e 2 {S+} por time. Basta {um:S} {S} cercad{o:S} para o time perder.') + ' Ordem: Branco 1, Preto 1, Branco 2, Preto 2. Parceiros não combinam jogadas.',
     todos: preencher('Cada um por si. Quem tiver {o:S} {S} cercad{o:S} sai e as peças dele ficam na mesa como peças mortas. Vence o último com {o:S} {S} livre.')
   };
-  const NOME_PECAS = { todas: 'Todas as peças', oficiais: 'Sem fanmade', basico: 'Sem expansões' };
-  const DICA_PECAS = {
-    todas: 'Todos os 10 bichos, incluindo Libélula e Minhoca (criados pela casa).',
-    oficiais: 'Sem Libélula e Minhoca: só os bichos do jogo original e das expansões oficiais.',
-    basico: 'Só Abelha-rainha, Formiga, Gafanhoto, Aranha e Besouro.'
+  // ----- peças da partida: Todas ou Personalizar (texto com as letras escolhidas) -----
+  const FANMADE = ['L', 'B', 'T', 'A', 'Y', 'Q'], EXPANSAO = ['J', 'R', 'M'];
+  const ATALHO = { todas: R.ORDEM, oficiais: R.CONJUNTOS.oficiais, basico: R.CONJUNTOS.basico, fan: ['S', 'F', 'G', 'E', 'C'].concat(FANMADE) };
+  const nomePecas = v => (!v || v === 'todas' ? 'Todas as peças' : 'Personalizado (' + R.conjunto(v).length + ' bichos)');
+  const listaPecas = v => R.conjunto(v).map(t => INFO[t].nome).join(', ');
+  const dicaPecas = v => (R.conjunto(v).length === R.ORDEM.length ? 'Todos os ' + R.ORDEM.length + ' bichos, incluindo os criados pela casa (fanmade).' : 'Na partida: ' + listaPecas(v) + '.');
+  // conjuntos conhecidos ganham o nome (a lista de salas online só aceita esses nomes)
+  const valorPecas = s => {
+    const v = R.ORDEM.filter(t => s.has(t)).join('');
+    for (const nome of ['todas', 'oficiais', 'basico']) if (R.CONJUNTOS[nome].join('') === v) return nome;
+    return v;
   };
+  // lista de salas: sem o campo = peças personalizadas
+  const gravarPecasSala = (ref, v) => { ref.child('pecas').set(v || 'todas').catch(() => ref.child('pecas').remove().catch(() => {})); };
+  let escolhaPecas = null;
+  function desenharPecas() {
+    $('#gradePecas').querySelectorAll('.peca-op').forEach(el => el.classList.toggle('on', escolhaPecas.marcadas.has(el.dataset.t)));
+  }
+  function abrirPecas(atual, pronto) {
+    escolhaPecas = { marcadas: new Set(R.conjunto(atual)), pronto };
+    $('#gradePecas').innerHTML = R.ORDEM.map(t => `<button type="button" class="peca-op${t === 'S' ? ' fixa' : ''}" data-t="${t}">${icone(t, 0)}<span><b>${INFO[t].nome}</b><small>${R.QTD[t]} por jogador${FANMADE.includes(t) ? ' · fanmade' : EXPANSAO.includes(t) ? ' · expansão' : ''}</small></span><i>✓</i></button>`).join('');
+    $('#gradePecas').querySelectorAll('.peca-op').forEach(el => el.addEventListener('click', () => {
+      const t = el.dataset.t, m = escolhaPecas.marcadas;
+      if (t === 'S') return;
+      if (m.has(t)) m.delete(t); else m.add(t);
+      som('sel'); desenharPecas();
+    }));
+    desenharPecas(); abrir('#mPecas');
+  }
+  $('#atalhoPecas').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    if (!escolhaPecas) return;
+    escolhaPecas.marcadas = new Set(ATALHO[b.dataset.v]); som('sel'); desenharPecas();
+  }));
+  $('#bPecasOk').addEventListener('click', () => {
+    fechar('#mPecas'); som('sel');
+    if (escolhaPecas) { const f = escolhaPecas.pronto; f(valorPecas(escolhaPecas.marcadas)); escolhaPecas = null; }
+  });
   const TITULO_MODO = { cpu: 'Contra o computador', '2p': 'Na mesma tela', online: 'Online', demo: 'Assistir' };
   // menu em duas telas: escolher o modo e depois as opções dele
   function ajustarMenu() {
@@ -1181,7 +1320,8 @@
     $('#gLado').classList.toggle('oculto-b', menu.modo !== 'cpu');
     if (on && menu.tela === 'config') ouvirSalas(); else pararSalas();
     $('#dicaJogo').textContent = DICA_JOGO[menu.jogo];
-    $('#dicaPecas').textContent = DICA_PECAS[menu.pecas];
+    $('#dicaPecas').textContent = dicaPecas(menu.pecas);
+    marcarSeg('#segPecas', menu.pecas === 'todas' ? 'todas' : 'pers');
     const n = menu.jogo === 'todos' ? menu.lados : 2;
     if (menu.lado >= n) menu.lado = 0;
     const nomes = menu.jogo === 'duplas' ? ['Time Branco', 'Time Preto'] : JOG.slice(0, n).map(j => j.nome);
@@ -1201,7 +1341,9 @@
   $('#bVoltarModo').addEventListener('click', () => { som('sel'); menu.tela = 'modo'; ajustarMenu(); });
   segmento('#segNivel', v => { menu.nivel = v; });
   segmento('#segTempo', v => { menu.tempo = Number(v); });
-  segmento('#segPecas', v => { menu.pecas = v; ajustarMenu(); });
+  const guardarPecas = v => { menu.pecas = v; try { localStorage.setItem('hexastra.pecas', v); } catch (err) { /* sem armazenamento */ } ajustarMenu(); };
+  segmento('#segPecas', v => { if (v === 'todas') guardarPecas('todas'); else abrirPecas(menu.pecas, guardarPecas); });
+  try { const v = localStorage.getItem('hexastra.pecas'); if (v && (R.CONJUNTOS[v] || /^[A-Z]+$/.test(v))) menu.pecas = v; } catch (err) { /* sem armazenamento */ }
   segmento('#segLado', v => { menu.lado = Number(v); });
   $('#bJogar').addEventListener('click', () => {
     som('sel');
@@ -1279,7 +1421,7 @@
   // sem clicar em nada, a jogada é confirmada sozinha depois de 5 segundos
   let relogioConfirmar = 0;
   // casa onde ficou a peça jogada (no poder do Tatuzinho é a peça levada)
-  const casaPendente = () => (pendente.leva !== undefined ? pendente.poe : pendente.para);
+  const casaPendente = () => (pendente.de2 !== undefined ? pendente.para2 : pendente.leva !== undefined ? pendente.poe : pendente.para);
   function contarConfirmacao() {
     clearInterval(relogioConfirmar);
     faltaConfirmar = 5;
@@ -1388,7 +1530,7 @@
       linha.className = 'sala';
       nome.textContent = (sala.senha ? '🔒 ' : '') + sala.nome;
       const info = document.createElement('small');
-      info.textContent = NOME_JOGO[sala.jogo || 'duelo'] + ' · ' + (sala.dentro || 1) + '/' + (sala.vagas || 2) + ' jogadores · ' + NOME_PECAS[sala.pecas || 'todas'];
+      info.textContent = NOME_JOGO[sala.jogo || 'duelo'] + ' · ' + (sala.dentro || 1) + '/' + (sala.vagas || 2) + ' jogadores · ' + (sala.pecas ? nomePecas(sala.pecas) : 'Peças personalizadas');
       nome.appendChild(info);
       nome.title = sala.senha ? 'Sala com senha' : '';
       b.textContent = 'Entrar';
@@ -1489,7 +1631,7 @@
       sala.onDisconnect().remove();
       sala.set(ON.dadosSala).then(() => {
         // conjunto de peças vai à parte: se as regras do banco recusarem, a sala continua valendo
-        if (ON.pecas && ON.pecas !== 'todas') sala.child('pecas').set(ON.pecas).catch(() => {}); if (sessao === ON.sessao && ON.pronta) { const f = ON.pronta; ON.pronta = null; f(); } }, () => {});
+        gravarPecasSala(sala, ON.pecas); if (sessao === ON.sessao && ON.pronta) { const f = ON.pronta; ON.pronta = null; f(); } }, () => {});
     });
   }
   // na partida: avisa quando alguém cai e quando volta
@@ -1551,9 +1693,9 @@
     abrir('#mSala'); fechar('#mInicio');
     const ehDuplas = ON.jogo === 'duplas';
     $('#salaNome').textContent = ON.nomeSala || 'Sala';
-    $('#salaInfo').innerHTML = [NOME_JOGO[ON.jogo] || 'Duelo', ON.jogo === 'todos' ? '3 ou 4 jogadores' : ON.vagas + ' jogadores', NOME_PECAS[ON.pecas] || 'Todas as peças', ON.tempo ? ON.tempo + ' min cada' : 'Sem limite de tempo', 'Código ' + (ON.codigo || '')].map(x => '<span>' + x + '</span>').join('');
+    $('#salaInfo').innerHTML = [NOME_JOGO[ON.jogo] || 'Duelo', ON.jogo === 'todos' ? '3 ou 4 jogadores' : ON.vagas + ' jogadores', ON.pecas && ON.pecas !== 'todas' ? 'Peças: ' + listaPecas(ON.pecas) : 'Todas as peças', ON.tempo ? ON.tempo + ' min cada' : 'Sem limite de tempo', 'Código ' + (ON.codigo || '')].map(x => '<span>' + x + '</span>').join('');
     $('#salaRegras').classList.toggle('oculto-b', !ON.host);
-    if (ON.host) { marcarSeg('#salaJogo', ON.jogo); marcarSeg('#salaPecas', ON.pecas); marcarSeg('#salaTempo', String(ON.tempo || 0)); }
+    if (ON.host) { marcarSeg('#salaJogo', ON.jogo); marcarSeg('#salaPecas', ON.pecas === 'todas' ? 'todas' : 'pers'); marcarSeg('#salaTempo', String(ON.tempo || 0)); }
     $('#salaLink').value = location.origin + location.pathname + '?sala=' + (ON.codigo || '');
     const lista = $('#salaLista');
     lista.textContent = '';
@@ -1657,7 +1799,7 @@
       ON.refSala = sala;
       ON.dadosSala.dentro = ids.length;
       sala.onDisconnect().remove();
-      sala.set(ON.dadosSala).then(() => { if (ON.pecas !== 'todas' && ON.refSala) ON.refSala.child('pecas').set(ON.pecas).catch(() => {}); }).catch(() => {});
+      sala.set(ON.dadosSala).then(() => { if (ON.refSala) gravarPecasSala(ON.refSala, ON.pecas); }).catch(() => {});
       atualizarEspera();
     } else {
       const meu = ON.ref.child('pres/' + ON.lado);
@@ -1687,7 +1829,7 @@
       if (ON.refSala) { ON.refSala.child('jogo').set(v).catch(() => {}); ON.refSala.child('vagas').set(vagas).catch(() => {}); }
     } else if (campo === 'pecas') {
       ON.pecas = v;
-      if (ON.refSala) ON.refSala.child('pecas').set(v).catch(() => {});
+      if (ON.refSala) gravarPecasSala(ON.refSala, v);
     } else if (campo === 'tempo') ON.tempo = Number(v);
     // regra nova: todos confirmam de novo
     ON.prontos = {};
@@ -1695,7 +1837,7 @@
     atualizarEspera();
   }
   segmento('#salaJogo', v => mudarRegraSala('jogo', v));
-  segmento('#salaPecas', v => mudarRegraSala('pecas', v));
+  segmento('#salaPecas', v => { if (v === 'todas') mudarRegraSala('pecas', 'todas'); else abrirPecas(ON.pecas, x => mudarRegraSala('pecas', x)); });
   segmento('#salaTempo', v => mudarRegraSala('tempo', v));
   const NOME_NIVEL = { facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', impossivel: 'Impossível' };
   function adicionarBot(nivel, s) {

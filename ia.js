@@ -5,7 +5,7 @@
   const VIZ = R.VIZ;
   const VIT = 100000;
   const PERIGO = [0, 2, 6, 14, 30, 70, 0];
-  const LIVRE = { S: 2, F: 5, G: 4, E: 3.5, C: 4, J: 4, R: 4, M: 4.5, L: 3.5, B: 3 };
+  const LIVRE = { S: 2, F: 5, G: 4, E: 3.5, C: 4, J: 4, R: 4, M: 4.5, L: 3.5, B: 3, T: 4, A: 4, Y: 3.5, Q: 4.5 };
   // prof: 2 lados (duelo e duplas) | profN: todos contra todos (sem poda, então mais raso)
   const NIVEIS = {
     facil: { prof: 2, profN: 1, ruido: 9, tempo: 600 },

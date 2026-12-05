@@ -39,6 +39,18 @@ window.HEXASTRA_CONFIG = {
     L: { nome: 'Libélula', plural: 'Libélulas', feminino: true },
 
     // Anda 1 espaço e trava as peças rivais encostadas nela.
-    B: { nome: 'Minhoca', plural: 'Minhocas', feminino: true }
+    B: { nome: 'Minhoca', plural: 'Minhocas', feminino: true },
+
+    // Troca de lugar com uma peça vizinha (só anda 1 se não tiver com quem trocar).
+    T: { nome: 'Centopeia', plural: 'Centopeias', feminino: true },
+
+    // Sobe numa peça sua, anda só por cima das suas e desce num espaço vazio.
+    A: { nome: 'Barata', plural: 'Baratas', feminino: true },
+
+    // Anda 2 espaços, ou cada uma das duas anda 1.
+    Y: { nome: 'Mosca', plural: 'Moscas', feminino: true },
+
+    // Anda 1 espaço, ou faz uma jogada com uma peça rival encostada nele.
+    Q: { nome: 'Carrapato', plural: 'Carrapatos', feminino: false }
   }
 };

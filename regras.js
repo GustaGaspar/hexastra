@@ -9,9 +9,10 @@
   const VIZ = DIRS.map(d => d[0] * LARG + d[1]);
   const CENTRO = chave(0, 0);
 
-  // S Vaga-lume, F Centopeia, G Pulga, E Escorpião, C Caracol, J Vespa, R Rola-bosta, M Bicho-pau, L Libélula, B Minhoca
-  const ORDEM = ['S', 'F', 'G', 'E', 'C', 'J', 'R', 'M', 'L', 'B'];
-  const QTD = { S: 1, F: 3, G: 3, E: 2, C: 2, J: 1, R: 1, M: 1, L: 1, B: 1 };
+  // S Abelha-rainha, F Formiga, G Gafanhoto, E Aranha, C Besouro, J Joaninha, R Tatuzinho, M Mosquito, L Libélula, B Minhoca,
+  // T Centopeia, A Barata, Y Mosca, Q Carrapato (as quatro últimas e L, B são fanmade)
+  const ORDEM = ['S', 'F', 'G', 'E', 'C', 'J', 'R', 'M', 'L', 'B', 'T', 'A', 'Y', 'Q'];
+  const QTD = { S: 1, F: 3, G: 3, E: 2, C: 2, J: 1, R: 1, M: 1, L: 1, B: 1, T: 1, A: 1, Y: 2, Q: 1 };
   // quem continua com o próprio movimento quando está em cima de uma pilha (os outros andam como Caracol)
   const SOBE = { C: true, J: true, L: true };
   const NEUTRO = 4, EMPATE = -1;
@@ -19,11 +20,18 @@
   const cfg = { prazoSol: 4, segundoSol: 8 };
 
   // modos: 'duelo' (2 lados), 'duplas' (2 times, 4 assentos, peças em dobro), 'todos' (3 ou 4, cada um por si)
-  // conjuntos de peças: todas, sem fanmade (sem L e B) ou básico (sem expansões)
+  // conjuntos de peças: todas, só oficiais, básico ou personalizado (texto com as letras, ex. 'SFGECT')
   const CONJUNTOS = { todas: ORDEM, oficiais: ['S', 'F', 'G', 'E', 'C', 'J', 'R', 'M'], basico: ['S', 'F', 'G', 'E', 'C'] };
+  const pecasValidas = p => !!CONJUNTOS[p] || (typeof p === 'string' && /^[A-Z]+$/.test(p));
+  // lista das peças em jogo (a Abelha-rainha sempre entra)
+  function conjunto(p) {
+    if (CONJUNTOS[p]) return CONJUNTOS[p];
+    if (!pecasValidas(p)) return ORDEM;
+    return ORDEM.filter(t => t === 'S' || p.indexOf(t) >= 0);
+  }
   function novoEstado(modo, lados, pecas) {
     modo = modo || 'duelo';
-    const usar = CONJUNTOS[pecas] || ORDEM;
+    const usar = conjunto(pecas);
     const n = modo === 'todos' ? (lados === 3 ? 3 : 4) : 2, mult = modo === 'duplas' ? 2 : 1;
     const mao = [];
     for (let c = 0; c < n; c++) {
@@ -32,7 +40,7 @@
       mao.push(m);
     }
     return {
-      modo, n, pecas: CONJUNTOS[pecas] ? pecas : 'todas', cel: new Map(), mao,
+      modo, n, pecas: pecasValidas(pecas) ? pecas : 'todas', cel: new Map(), mao,
       sois: mao.map(() => []), vivo: mao.map(() => true), feitas: mao.map(() => 0), postas: mao.map(() => 0),
       vez: 0, jogada: 0, fim: null, seq: 1, ult: null
     };
@@ -54,6 +62,9 @@
   // nas duplas a vez roda A1, B1, A2, B2
   const assento = e => (e.modo === 'duplas' ? e.jogada % 4 : e.vez);
   const encostados = (a, b) => VIZ.indexOf(b - a) >= 0;
+  // e.ult = { ids: peças que se mexeram na última jogada, tonto: peças mexidas por um poder (não se movem na jogada seguinte) }
+  const acabou = (e, id) => !!e.ult && e.ult.ids.indexOf(id) >= 0;
+  const tonta = (e, id) => !!e.ult && e.ult.tonto.indexOf(id) >= 0;
 
   function proximoLado(e, c) {
     for (let i = 1; i <= e.n; i++) { const x = (c + i) % e.n; if (e.vivo[x]) return x; }
@@ -204,8 +215,8 @@
     const d = dono(e, p);
     if (d === NEUTRO) return 'morto';
     if (!e.sois[d].length) return 'semSol';
-    // peça que o Tatuzinho acabou de mudar não se mexe na jogada seguinte
-    if (e.ult && e.ult.tatu && e.ult.id === p.id) return 'tonto';
+    // peça mexida por um poder (Tatuzinho, Centopeia, Carrapato) não se mexe na jogada seguinte
+    if (tonta(e, p.id)) return 'tonto';
     if (pilha.length === 1) {
       // Minhoca vem antes da ponte: o Tatuzinho ponte pode usar o poder, mas não se a Minhoca segura ele
       if (p.t !== 'S' && presoGravidade(e, k, d)) return 'gravidade';
@@ -220,7 +231,7 @@
     const d = dono(e, p), res = [];
     if (d === NEUTRO) return ['morto'];
     if (!e.sois[d].length) res.push('semSol');
-    if (e.ult && e.ult.tatu && e.ult.id === p.id) res.push('tonto');
+    if (tonta(e, p.id)) res.push('tonto');
     if (pilha.length === 1) {
       if (p.t !== 'S' && presoGravidade(e, k, d)) res.push('gravidade');
       if ((art || articulacoes(e)).has(k)) res.push('ponte');
@@ -237,7 +248,7 @@
       const q = px[0], dq = dono(e, q);
       if (dq === NEUTRO || (q.t !== 'S' && presoGravidade(e, x, dq))) continue;
       // não pega a peça que se moveu na jogada anterior
-      if (e.ult && e.ult.id === q.id) continue;
+      if (acabou(e, q.id)) continue;
       // a mesa não pode partir quando a peça sai
       if (!inteiroSem(e, x, x)) continue;
       // a peça passa por cima dele (nível 2): duas pilhas altas dos lados travam a passagem
@@ -250,20 +261,112 @@
     }
   }
 
-  function movimentosTipo(e, k, t, alto, add) {
+  // Centopeia: troca de lugar com uma vizinha do chão, descoberta, de qualquer cor
+  function trocas(e, k, add) {
+    let n = 0;
+    for (let i = 0; i < 6; i++) {
+      const x = k + VIZ[i], px = e.cel.get(x);
+      if (!px || px.length !== 1) continue;
+      const q = px[0], dq = dono(e, q);
+      if (dq === NEUTRO || acabou(e, q.id) || (q.t !== 'S' && presoGravidade(e, x, dq))) continue;
+      add({ para: x, troca: true }); n++;
+    }
+    return n;
+  }
+  // Carrapato: faz um movimento completo (com poderes) de uma peça rival encostada nele
+  function controlar(e, k, art, add) {
+    const d = dono(e, topo(e, k));
+    for (let i = 0; i < 6; i++) {
+      const x = k + VIZ[i], q = topo(e, x);
+      if (!q) continue;
+      const dq = dono(e, q);
+      if (dq === NEUTRO || dq === d || acabou(e, q.id)) continue;
+      for (const m of movimentos(e, x, art, true)) add(Object.assign({}, m, { de: x, ctrl: k }));
+    }
+  }
+  // Mosca: anda 1 casa e outra Mosca do mesmo dono anda 1 casa (calculada com a primeira já no lugar novo)
+  function moscaDupla(e, k, oc, add) {
+    const cel = e.cel, pilha = cel.get(k), p = pilha[0], d = dono(e, p);
+    const parceiras = [];
+    cel.forEach((px, x) => { if (x !== k && px.length === 1 && px[0].t === 'Y' && dono(e, px[0]) === d) parceiras.push(x); });
+    if (!parceiras.length) return;
+    for (let i = 0; i < 6; i++) {
+      const n = k + VIZ[i];
+      if (cel.has(n) || !desliza(k, n, oc)) continue;
+      cel.delete(k); cel.set(n, pilha);
+      const art = articulacoes(e);
+      for (const b of parceiras) {
+        if (motivoPreso(e, b, art)) continue;
+        const ocb = x => x !== b && cel.has(x);
+        for (let j = 0; j < 6; j++) {
+          const m = b + VIZ[j];
+          if (!cel.has(m) && desliza(b, m, ocb)) add({ para: n, de2: b, para2: m });
+        }
+      }
+      cel.delete(n); cel.set(k, pilha);
+    }
+  }
+
+  function movimentosTipo(e, k, t, alto, add, sub) {
     const cel = e.cel;
     // ocupação como se a peça já tivesse saído do chão
     const oc = x => (x === k ? alto : cel.has(x));
     const oc2 = x => x !== k && cel.has(x);
     const encosta = x => { for (let i = 0; i < 6; i++) if (oc(x + VIZ[i])) return true; return false; };
     switch (t) {
-      case 'S': case 'B': case 'R':
+      case 'S': case 'B': case 'R': case 'Q':
         for (let i = 0; i < 6; i++) {
           const n = k + VIZ[i];
           if (!cel.has(n) && desliza(k, n, oc)) add({ para: n });
         }
         if (t === 'R' && !alto) carregar(e, k, add);
+        if (t === 'Q' && !alto && !sub) controlar(e, k, null, add);
         break;
+      case 'T':
+        // só anda 1 casa se não tiver com quem trocar
+        if (alto || !trocas(e, k, add)) for (let i = 0; i < 6; i++) {
+          const n = k + VIZ[i];
+          if (!cel.has(n) && desliza(k, n, oc)) add({ para: n });
+        }
+        break;
+      case 'Y': {
+        // exatamente 2 casas deslizando, sem voltar
+        for (let i = 0; i < 6; i++) {
+          const a = k + VIZ[i];
+          if (cel.has(a) || !desliza(k, a, oc2)) continue;
+          for (let j = 0; j < 6; j++) {
+            const b = a + VIZ[j];
+            if (b !== k && !cel.has(b) && desliza(a, b, oc2)) add({ para: b });
+          }
+        }
+        if (!alto && !sub) moscaDupla(e, k, oc, add);
+        break;
+      }
+      case 'A': {
+        // Barata: sobe numa peça do mesmo dono, anda só por cima de pilhas com topo do dono e desce num espaço vazio
+        const d = dono(e, topo(e, k)), hk = altura(e, k), h = x => (x === k ? hk - 1 : altura(e, x));
+        const meu = x => x !== k && cel.has(x) && dono(e, topo(e, x)) === d;
+        const visto = new Set(), fila = [];
+        for (let i = 0; i < 6; i++) {
+          const a = k + VIZ[i];
+          if (meu(a) && !portao(k, a, hk, h(a) + 1, h)) { visto.add(a); fila.push(a); }
+        }
+        while (fila.length) {
+          const a = fila.pop();
+          for (let i = 0; i < 6; i++) {
+            const b = a + VIZ[i];
+            if (visto.has(b) || !meu(b) || portao(a, b, h(a) + 1, h(b) + 1, h)) continue;
+            visto.add(b); fila.push(b);
+          }
+        }
+        visto.forEach(a => {
+          for (let i = 0; i < 6; i++) {
+            const c = a + VIZ[i];
+            if (!cel.has(c) && !portao(a, c, h(a) + 1, 1, h)) add({ para: c });
+          }
+        });
+        break;
+      }
       case 'C': {
         const hk = altura(e, k), h = x => (x === k ? hk - 1 : altura(e, x));
         for (let i = 0; i < 6; i++) {
@@ -342,7 +445,7 @@
     if (px.length !== 1) res.push('pilha');
     if (dq === NEUTRO) res.push('morto');
     else if (px.length === 1 && q.t !== 'S' && presoGravidade(e, x, dq)) res.push('gravidade');
-    if (e.ult && e.ult.id === q.id) res.push('acabou');
+    if (acabou(e, q.id)) res.push('acabou');
     if (px.length === 1 && !inteiroSem(e, x, x)) res.push('ponte');
     const h = z => (z === x ? 0 : altura(e, z)), hk = altura(e, k) + 1;
     let vaga = false, livre = false;
@@ -356,11 +459,12 @@
   }
   const motivoNaoLeva = (e, k, x) => motivosNaoLeva(e, k, x)[0] || null;
 
-  function movimentos(e, k, art) {
+  // sub = movimento de uma peça controlada pelo Carrapato (sem controlar de novo e sem Mosca dupla)
+  function movimentos(e, k, art, sub) {
     const pilha = e.cel.get(k);
     if (!pilha) return [];
     const p = pilha[pilha.length - 1];
-    // preso como ponte ainda pode usar o poder do Rola-bosta, porque ele não sai do lugar
+    // preso como ponte ainda pode usar os poderes de quem não sai do lugar (Tatuzinho, Centopeia, Carrapato)
     const motivo = motivoPreso(e, k, art);
     if (motivo && motivo !== 'ponte') return [];
     const alto = pilha.length > 1;
@@ -376,12 +480,15 @@
     } else tipos = [alto && !SOBE[p.t] ? 'C' : p.t];
     const res = [], visto = new Set();
     const add = m => {
-      const ch = m.leva === undefined ? m.para : m.para + '|' + m.leva + '|' + m.poe;
+      const ch = [m.de, m.para, m.leva, m.poe, m.troca, m.de2, m.para2].join('|');
       if (!visto.has(ch)) { visto.add(ch); res.push(m); }
     };
     for (const t of tipos) {
-      if (!motivo) movimentosTipo(e, k, t, alto, add);
+      if (!motivo) movimentosTipo(e, k, t, alto, add, sub);
+      else if (alto) continue;
       else if (t === 'R') carregar(e, k, add);
+      else if (t === 'T') trocas(e, k, add);
+      else if (t === 'Q' && !sub) controlar(e, k, art, add);
     }
     return res;
   }
@@ -434,10 +541,10 @@
     // antes do Vaga-lume entrar, ninguém move peças
     if (!e.sois[c].length) { if (!lista.length) lista.push({ tipo: 'passar' }); return lista; }
     const art = articulacoes(e);
-    e.cel.forEach((pilha, k) => {
-      if (dono(e, pilha[pilha.length - 1]) !== c) return;
+    for (const [k, pilha] of [...e.cel]) {
+      if (dono(e, pilha[pilha.length - 1]) !== c) continue;
       for (const m of movimentos(e, k, art)) lista.push(Object.assign({ tipo: 'mover', de: k }, m));
-    });
+    }
     if (!lista.length) lista.push({ tipo: 'passar' });
     return lista;
   }
@@ -460,6 +567,14 @@
     if (p.t === 'S') { const s = e.sois[p.c]; s[s.indexOf(de)] = para; }
   }
 
+  // troca as peças (sozinhas no chão) de a e b de lugar
+  function trocar(e, a, b) {
+    const pa = e.cel.get(a), pb = e.cel.get(b);
+    e.cel.set(a, pb); e.cel.set(b, pa);
+    if (pa[0].t === 'S') { const s = e.sois[pa[0].c]; s[s.indexOf(a)] = b; }
+    if (pb[0].t === 'S') { const s = e.sois[pb[0].c]; s[s.indexOf(b)] = a; }
+  }
+
   function aplicar(e, a) {
     const c = e.vez;
     const u = { a, fim: e.fim, seq: e.seq, vez: c, vivo: null, ult: e.ult };
@@ -469,10 +584,19 @@
       e.cel.set(a.para, [{ c, t: a.t, id: e.seq++ }]);
       if (a.t === 'S') e.sois[c].push(a.para);
     } else if (a.tipo === 'mover') {
-      if (a.de !== a.para) passar(e, a.de, a.para);
-      if (a.leva !== undefined) passar(e, a.leva, a.poe);
-      // guarda quem se moveu (colocar não conta)
-      e.ult = a.leva !== undefined ? { id: topo(e, a.poe).id, tatu: true } : { id: topo(e, a.para).id, tatu: false };
+      // guarda quem se moveu (colocar não conta) e quem foi mexido por um poder
+      const ids = [], tonto = [], controlada = a.ctrl !== undefined ? topo(e, a.de) : null;
+      if (a.troca) {
+        trocar(e, a.de, a.para);
+        ids.push(topo(e, a.de).id, topo(e, a.para).id); tonto.push(ids[0], ids[1]);
+      } else {
+        if (a.de !== a.para) passar(e, a.de, a.para);
+        if (a.leva !== undefined) { passar(e, a.leva, a.poe); ids.push(topo(e, a.poe).id); tonto.push(ids[0]); }
+        else ids.push(topo(e, a.para).id);
+        if (a.de2 !== undefined) { passar(e, a.de2, a.para2); ids.push(topo(e, a.para2).id); }
+      }
+      if (controlada) { ids.push(controlada.id); tonto.push(controlada.id); }
+      e.ult = { ids, tonto };
     }
     e.feitas[c]++; e.jogada++;
     if (a.tipo === 'tempo') {
@@ -514,6 +638,8 @@
       e.cel.delete(a.para); e.mao[c][a.t]++; e.postas[c]--;
       if (a.t === 'S') e.sois[c].pop();
     } else if (a.tipo === 'mover') {
+      if (a.troca) { trocar(e, a.de, a.para); return; }
+      if (a.de2 !== undefined) passar(e, a.para2, a.de2);
       if (a.leva !== undefined) passar(e, a.poe, a.leva);
       if (a.de !== a.para) passar(e, a.para, a.de);
     }
@@ -529,7 +655,7 @@
 
   const api = {
     DIRS, VIZ, CENTRO, ORDEM, QTD, SOBE, NEUTRO, EMPATE, cfg, chave, deChave, novoEstado, motivoNaoLeva, motivosNaoLeva, motivosPreso, clonar, topo, dono, assento, proximoLado,
-    CONJUNTOS, articulacoes, solObrigatorio, solProibido, desliza, locaisPor, motivoPreso, movimentos, caminho, acoes, cercado, solCercado,
+    CONJUNTOS, conjunto, articulacoes, solObrigatorio, solProibido, desliza, locaisPor, motivoPreso, movimentos, caminho, acoes, cercado, solCercado,
     aplicar, desfazer, assinatura
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else raiz.Regras = api;

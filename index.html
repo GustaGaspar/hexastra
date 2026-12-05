@@ -149,6 +149,22 @@
   .regras-sala { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding: 12px; border-radius: 14px; background: rgba(0, 0, 0, .22); border: 1px solid var(--linha); }
   .regras-sala .mini { margin-bottom: 2px; }
   .regras-sala .seg button { padding: 7px 4px; font-size: 12.5px; }
+  /* escolher peças */
+  .atalhos { flex-wrap: wrap; } .atalhos button { flex: 1 1 auto; padding: 7px 8px; font-size: 12.5px; }
+  .grade-pecas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
+  .peca-op { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--linha); background: rgba(0, 0, 0, .22); color: var(--txt); text-align: left; opacity: .5; transition: opacity .2s, border-color .2s, background .2s; }
+  .peca-op.on { opacity: 1; border-color: var(--a); background: rgba(255, 162, 58, .1); }
+  .peca-op .ic { width: 34px; height: 34px; flex: none; }
+  .peca-op span { flex: 1; min-width: 0; } .peca-op b { display: block; font-size: 13.5px; } .peca-op small { display: block; font-size: 11px; color: var(--txt2); }
+  .peca-op i { font-style: normal; width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--linha); display: grid; place-items: center; font-size: 13px; color: transparent; flex: none; }
+  .peca-op.on i { background: var(--a); border-color: var(--a); color: #24120a; }
+  .peca-op.fixa { cursor: default; }
+  #mPecas .caixa { width: min(620px, 100%); }
+  /* escolha entre jogadas que começam na mesma casa */
+  #escolha { position: fixed; left: 50%; bottom: 136px; transform: translate(-50%, 8px); display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; padding: 8px; z-index: 7; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100vw - 24px); }
+  #escolha.ver { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #escolha button { padding: 9px 14px; border-radius: 10px; border: 1px solid var(--linha); background: rgba(255, 162, 58, .16); font-size: 13.5px; }
+  #escolha button.sec { background: transparent; color: var(--txt2); }
   /* tela da sala */
   .sala-caixa { width: min(480px, 100%) !important; }
   .mini { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--txt2); margin-bottom: 4px; }
@@ -330,7 +346,7 @@
         <div class="grupo oculto-b" id="gLados"><label>Jogadores</label>
           <div class="seg" id="segLados"><button data-v="3">3</button><button data-v="4" class="on">4</button></div></div>
         <div class="grupo" id="gPecas"><label>Peças</label>
-          <div class="seg" id="segPecas"><button data-v="todas" class="on">Todas</button><button data-v="oficiais">Sem fanmade</button><button data-v="basico">Sem expansões</button></div>
+          <div class="seg" id="segPecas"><button data-v="todas" class="on">Todas</button><button data-v="pers">Personalizar</button></div>
           <p class="dica" id="dicaPecas"></p></div>
         <div class="grupo" id="gTempo"><label>Tempo de cada jogador</label>
           <div class="seg" id="segTempo"><button data-v="0" class="on">Sem limite</button><button data-v="3">3 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
@@ -358,7 +374,7 @@
     <div class="regras-sala oculto-b" id="salaRegras">
       <label class="mini">Regras (só você muda)</label>
       <div class="seg" id="salaJogo"><button data-v="duelo">Duelo</button><button data-v="duplas">Duplas</button><button data-v="todos">Todos contra Todos</button></div>
-      <div class="seg" id="salaPecas"><button data-v="todas">Todas</button><button data-v="oficiais">Sem fanmade</button><button data-v="basico">Sem expansões</button></div>
+      <div class="seg" id="salaPecas"><button data-v="todas">Todas</button><button data-v="pers">Personalizar</button></div>
       <div class="seg" id="salaTempo"><button data-v="0">Sem limite</button><button data-v="3">3 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
     </div>
     <div class="vagas" id="salaLista"></div>
@@ -389,6 +405,7 @@
       <li>Todo movimento termina <b>encostado</b> no ninho.</li>
       <li><b>Frestas apertadas:</b> quem anda pelo chão ({S}, {F}, {E}, {B}, {R} e {C} no chão) não passa entre duas peças encostadas. Quem salta ou voa ({G}, {L}, {J}) ignora as frestas.</li>
       <li><b>Portões altos:</b> quem passa por cima das peças ({C} subindo, descendo ou andando no alto, {J} e a peça levada pel{o:R} {R}) não passa entre duas pilhas da altura da passagem ou mais altas.</li>
+      <li><b>Peças tontas:</b> peça mexida por um poder ({R}, {T} ou {Q}) não se move nem pode ser alvo de poder na jogada seguinte. A peça que acabou de se mexer também não pode ser levada, trocada ou controlada.</li>
       <li><b>Pilhas:</b> quem fica por baixo de outra peça não se move, e a pilha conta como da cor da peça de cima. Uma peça em cima de uma pilha anda como {C} (menos {J} e {L}, que seguem com o próprio movimento).</li>
       <li>Sem jogada possível, você passa a vez. A mesma posição 3 vezes é empate.</li>
     </ul>
@@ -401,16 +418,30 @@
       <div><img class="ic" data-ic="C" alt=""><p><b>{C}</b> (2) · Anda 1 espaço e pode <b>subir em cima</b> de outra peça (cobre e trava a de baixo) ou descer para um espaço vazio ao lado.</p></div>
       <div><img class="ic" data-ic="J" alt=""><p><b>{J}</b> (1) · 3 passos: <b>2 por cima</b> de outras peças e <b>1 descendo</b> para um espaço vazio.</p></div>
       <div><img class="ic" data-ic="R" alt=""><p><b>{R}</b> (1) · Ou anda 1 espaço deslizando, ou fica parad{o:R} e <b>muda de lugar</b> uma peça vizinha (sozinha no chão, de qualquer cor) para outro espaço vazio em volta {dele:R}. Não mexe em peça empilhada, não empilha e não pode partir o ninho em dois. Clique {nele:R}, depois na peça marcada e no lugar novo dela.</p></div>
-      <div><img class="ic" data-ic="M" alt=""><p><b>{M}</b> (1) · Na sua vez, copia o movimento de qualquer peça encostada {nele:M} (nunca outr{o:M} {M}). Encostad{o:M} n{o:B} {B}, na sua vez também vira {B}: duas {B+} encostadas perdem o nó, então {o:B} {B} rival que encosta {nele:M} não segura nada na sua vez. Em cima do ninho, anda como {C}.</p></div>
+      <div><img class="ic" data-ic="M" alt=""><p><b>{M}</b> (1) · Na sua vez, copia o movimento e o poder de qualquer peça encostada {nele:M} (nunca outr{o:M} {M}). Copiando {um:Y} {Y}, anda 2 espaços, ou 1 junto com {um:Y} {Y} sua. Encostad{o:M} n{o:B} {B}, na sua vez também vira {B}: duas {B+} encostadas perdem o nó, então {o:B} {B} rival que encosta {nele:M} não segura nada na sua vez. Em cima do ninho, anda como {C}.</p></div>
       <div><img class="ic" data-ic="L" alt=""><p><b>{L}</b> (1) · Voa por cima do ninho e para <b>exatamente 2</b> espaços à frente: em cima de uma peça (prende a de baixo) ou no chão encostad{o:L} no ninho, sem partir o ninho.</p></div>
+      <div><img class="ic" data-ic="T" alt=""><p><b>{T}</b> (1) · Fica parad{o:T} e <b>troca de lugar</b> com uma peça vizinha do chão, sem nada em cima, de qualquer cor (vale em fresta apertada e segurando o ninho). As duas ficam tontas na jogada seguinte. Só anda 1 espaço se não tiver com quem trocar.</p></div>
+      <div><img class="ic" data-ic="A" alt=""><p><b>{A}</b> (1) · Sobe numa peça sua encostada, anda quantos espaços quiser <b>só por cima de pilhas com peça sua no topo</b> e desce num espaço vazio. Nunca termina em cima.</p></div>
+      <div><img class="ic" data-ic="Y" alt=""><p><b>{Y}</b> (2) · Anda <b>exatamente 2</b> espaços deslizando, sem voltar. Com as duas {Y+} na mesa, pode mover <b>cada uma 1 espaço</b> na mesma vez (a segunda já conta com a primeira no lugar novo).</p></div>
+      <div><img class="ic" data-ic="Q" alt=""><p><b>{Q}</b> (1) · Ou anda 1 espaço, ou fica parad{o:Q} e <b>faz uma jogada completa com uma peça rival</b> encostada {nele:Q} (com o movimento e o poder dela). Não vale com a peça que acabou de se mexer, e a controlada fica tonta na jogada seguinte.</p></div>
       <div><img class="ic" data-ic="B" alt=""><p><b>{B}</b> (1) · Anda 1 espaço. <b>Nó:</b> peças rivais encostadas {nele:B} não se movem ({o:S} {S} rival escapa) nem podem ser levadas. {C} ou {L} em cima {dele:B} desfaz o nó.</p></div>
     </div>
     <h3>Modos da casa DreamCode</h3>
     <p><b>Duplas (4 jogadores).</b> Times Branco e Preto, 2 jogadores cada, sentados intercalados. A vez segue Branco 1, Preto 1, Branco 2, Preto 2. Cada time tem <b>o dobro de peças</b> e <b>2 {S+}</b>; {o:S} segund{o:S} tem que entrar até a 8ª jogada do time. As peças são do time: qualquer parceiro move qualquer uma. <b>Se qualquer peça {S} do time for cercada, o time perde.</b> Parceiros não podem combinar jogadas. "Rival" sempre quer dizer o outro time.</p>
-    <p><b>Todos contra Todos (3 ou 4).</b> Cada um com suas 16 peças. A 1ª peça de cada jogador não pode deixar nenhum outro jogador sem lugar para colocar peça (as casas que fariam isso não acendem). Quem tiver {o:S} {S} cercad{o:S} é <b>eliminado</b>: suas peças ficam na mesa como <b>peças mortas</b> (cinzas). Elas contam para o ninho e para cercar, não têm dono, ninguém as move, não impedem colocar peças ao lado e perdem os poderes ({um:B} {B} mort{o:B} não prende ninguém). {C} e {L} podem subir em cima delas. Vence o último com {o:S} {S} livre.</p>
+    <p><b>Todos contra Todos (3 ou 4).</b> Cada um com as suas peças. A 1ª peça de cada jogador não pode deixar nenhum outro jogador sem lugar para colocar peça (as casas que fariam isso não acendem). Quem tiver {o:S} {S} cercad{o:S} é <b>eliminado</b>: suas peças ficam na mesa como <b>peças mortas</b> (cinzas). Elas contam para o ninho e para cercar, não têm dono, ninguém as move, não impedem colocar peças ao lado e perdem os poderes ({um:B} {B} mort{o:B} não prende ninguém). {C} e {L} podem subir em cima delas. Vence o último com {o:S} {S} livre.</p>
 <h3>Controles</h3>
     <p>Clique numa peça da sua reserva ou da mesa e depois num dos espaços iluminados. Arraste para girar a câmera, role para aproximar. <b>Esc</b> cancela a seleção, <b>Ctrl+Z</b> desfaz.</p>
     <div class="linhaB"><button class="primario" id="bFecharRegras">Entendi</button></div>
+  </div>
+</div>
+
+<div class="modal oculto" id="mPecas">
+  <div class="caixa vidro" data-preencher>
+    <h2>Escolher peças</h2>
+    <p class="dica" style="margin:0 2px 12px">Toque nos bichos para tirar ou colocar na partida. {O:S} {S} sempre entra.</p>
+    <div class="seg atalhos" id="atalhoPecas"><button data-v="todas">Todas</button><button data-v="oficiais">Só oficiais</button><button data-v="basico">Sem expansões</button><button data-v="fan">Básico + fanmade</button></div>
+    <div class="grade-pecas" id="gradePecas"></div>
+    <div class="linhaB" style="margin-top:14px"><button class="primario" id="bPecasOk">Pronto</button></div>
   </div>
 </div>
 
@@ -424,13 +455,13 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=34"></script>
-<script src="lib/three.min.js?v=34"></script>
-<script src="desenhos.js?v=34"></script>
-<script src="fundos.js?v=34"></script>
-<script src="sons.js?v=34"></script>
-<script src="regras.js?v=34"></script>
-<script src="ia.js?v=34"></script>
-<script src="jogo.js?v=34"></script>
+<script src="config.js?v=36"></script>
+<script src="lib/three.min.js?v=36"></script>
+<script src="desenhos.js?v=36"></script>
+<script src="fundos.js?v=36"></script>
+<script src="sons.js?v=36"></script>
+<script src="regras.js?v=36"></script>
+<script src="ia.js?v=36"></script>
+<script src="jogo.js?v=36"></script>
 </body>
 </html>

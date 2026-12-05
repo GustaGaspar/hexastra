@@ -15,7 +15,8 @@
   // cor natural de cada bicho: o jogador é reconhecido pela peça, o bicho pela cor dele
   const COR = {
     S: '#f2b51c', F: '#b8431c', G: '#5aa832', E: '#3a2e3c', C: '#6b3a1e',
-    J: '#d8262a', R: '#7d8796', M: '#34323d', L: '#2b98d6', B: '#e5899a'
+    J: '#d8262a', R: '#7d8796', M: '#34323d', L: '#2b98d6', B: '#e5899a',
+    T: '#c4561e', A: '#a8642a', Y: '#2f8a76', Q: '#6a2a36'
   };
 
   function oval(g, x, y, rx, ry, p, rot, fill) {
@@ -256,6 +257,82 @@
         const ang = Math.atan2(r[1] - q[1], r[0] - q[0]), nx = -Math.sin(ang) * 23, ny = Math.cos(ang) * 23;
         traco(g, [q[0] - nx, q[1] - ny, q[0] + nx, q[1] + ny], i >= 21 && i <= 23 ? 14 : 3, i >= 21 && i <= 23 ? '#f6c4cc' : p.borda);
       }
+    },
+    T(g, p) { // centopeia: corpo comprido em gomos, um par de patas por gomo, presas na frente
+      const n = 9;
+      for (let i = 0; i < n; i++) {
+        const y = -150 + i * 40, x = Math.sin(i * 0.7) * 10;
+        g.save(); g.translate(x, 0);
+        par(g, [34, y, 84, y - 14 + (i % 2) * 8, 108, y + 6], 7, p.borda);
+        par(g, [34, y, 84, y - 14 + (i % 2) * 8, 108, y + 6], 3, '#f0b070');
+        g.restore();
+      }
+      for (let i = n - 1; i >= 0; i--) {
+        const y = -150 + i * 40, x = Math.sin(i * 0.7) * 10;
+        oval(g, x, y, 42, 24, p);
+        traco(g, [x - 30, y + 2, x + 30, y + 2], 3, p.escuro);
+      }
+      par(g, [14, -196, 40, -236, 80, -248], 5, p.borda);
+      // presas curvas
+      for (const s of [1, -1]) { g.beginPath(); g.moveTo(s * 14, -186); g.quadraticCurveTo(s * 40, -212, s * 12, -226); g.lineWidth = 9; g.strokeStyle = p.borda; g.lineCap = 'round'; g.stroke(); }
+      oval(g, 0, -184, 34, 26, p, 0, p.escuro);
+      olho(g, -16, -188, 7); olho(g, 16, -188, 7);
+      par(g, [16, 190, 40, 236], 6, p.borda);
+    },
+    A(g, p) { // barata: chata e oval, escudo na frente, antenas compridas, patas com espinhos
+      const perna3 = [[40, -60, 110, -96, 140, -150], [50, 0, 140, 12, 186, 66], [44, 60, 120, 132, 150, 214]];
+      for (const pts of perna3) {
+        perna(g, pts, 7, p);
+        for (const lado of [pts, espelho(pts)]) for (let t = 0.3; t < 1; t += 0.3) {
+          const x = lado[2] + (lado[4] - lado[2]) * t, y = lado[3] + (lado[5] - lado[3]) * t;
+          traco(g, [x, y, x + (lado[4] > 0 ? 10 : -10), y - 8], 3, p.borda);
+        }
+      }
+      par(g, [18, -150, 70, -220, 150, -246], 4, p.borda);
+      // asas fechadas por cima (duas metades com veios)
+      oval(g, 0, 50, 96, 160, p);
+      g.save(); g.beginPath(); g.ellipse(0, 50, 96, 160, 0, 0, TAU); g.clip();
+      for (let i = -3; i <= 3; i++) traco(g, [i * 24, -80, i * 30, 220], 3, p.escuro);
+      g.restore();
+      traco(g, [0, -100, 0, 206], 6, p.borda);
+      brilho(g, -40, 0, 18, 70, 0.1, 0.3);
+      // escudo (pronoto) com mancha
+      oval(g, 0, -110, 80, 50, p, 0, p.escuro);
+      oval(g, 0, -112, 46, 26, p, 0, p.claro);
+      oval(g, 0, -158, 30, 20, paleta('#3a2010'));
+      olho(g, -14, -160, 6); olho(g, 14, -160, 6);
+    },
+    Y(g, p) { // mosca: olhos vermelhos enormes, asas transparentes abertas, corpo metálico
+      perna(g, [26, -40, 84, -80, 104, -130], 5, p, '#1a1a1a');
+      perna(g, [30, -10, 100, 0, 130, 40], 5, p, '#1a1a1a');
+      perna(g, [26, 20, 80, 80, 100, 140], 5, p, '#1a1a1a');
+      asa(g, 92, 60, 120, 40, 0.55, p, '#e6f2ff'); asa(g, -92, 60, 120, 40, -0.55, p, '#e6f2ff');
+      oval(g, 0, 90, 56, 84, p);
+      for (const y of [60, 100, 140]) traco(g, [-44, y, 44, y], 4, p.escuro);
+      brilho(g, -20, 70, 12, 30, 0.2, 0.4);
+      oval(g, 0, -30, 60, 56, p);
+      // pelinhos do tórax
+      for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; traco(g, [Math.cos(a) * 50, -30 + Math.sin(a) * 46, Math.cos(a) * 62, -30 + Math.sin(a) * 58], 3, p.borda); }
+      brilho(g, -20, -50, 16, 10, -0.3, 0.45);
+      oval(g, 0, -100, 40, 28, p, 0, p.escuro);
+      oval(g, -38, -112, 34, 38, paleta('#c8241c')); oval(g, 38, -112, 34, 38, paleta('#c8241c'));
+      for (const s of [1, -1]) for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.arc(s * 38 + (i % 3 - 1) * 12, -118 + Math.floor(i / 3) * 16, 4, 0, TAU); g.fill(); }
+      brilho(g, -46, -128, 10, 8, 0, 0.6); brilho(g, 30, -128, 10, 8, 0, 0.6);
+    },
+    Q(g, p) { // carrapato: corpo redondo e inchado, 8 patinhas na frente, cabecinha com ferrão
+      const pernas = [[50, -80, 110, -130, 140, -190], [70, -56, 150, -76, 196, -40], [76, -30, 156, 10, 190, 62], [66, -4, 126, 70, 140, 130]];
+      for (const pts of pernas) perna(g, pts, 7, p, p.escuro);
+      oval(g, 0, 50, 128, 150, p);
+      // escudo nas costas e dobrinhas
+      oval(g, 0, -40, 70, 56, p, 0, p.escuro);
+      g.save(); g.beginPath(); g.ellipse(0, 50, 128, 150, 0, 0, TAU); g.clip();
+      for (const [x, y, r] of [[-60, 90, 50], [60, 90, 50], [0, 150, 60]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI); g.lineWidth = 4; g.strokeStyle = p.escuro; g.stroke(); }
+      g.restore();
+      brilho(g, -50, 10, 26, 50, 0.3, 0.3);
+      oval(g, 0, -118, 30, 26, p, 0, p.escuro);
+      // ferrão e palpos
+      oval(g, 0, -150, 12, 18, p, 0, p.borda);
+      for (const s of [1, -1]) oval(g, s * 18, -144, 9, 16, p, s * 0.3, p.escuro);
     }
   };
 
