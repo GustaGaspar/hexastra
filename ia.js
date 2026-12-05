@@ -25,6 +25,19 @@
     return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
   }
 
+  // Peça guardada na mão vale conforme o bicho: Formiga guardada é ameaça (não se joga cedo), Aranha vale pouco
+  const MAO = { F: 3.5, G: 2, E: 1, C: 2.5, J: 1.5, R: 1.5, M: 1.5, L: 1.5, B: 1.5, T: 1.5, A: 1.5, Y: 1.5, Q: 1.5 };
+  // bichos que só andam deslizando no chão: sem saída livre ficam presos
+  const RASTEJA = { S: true, F: true, E: true, Y: true };
+  const P = { mao: MAO, preso: 0.5, solLivre: 2.5 };
+
+  // consegue deslizar para algum vizinho vazio?
+  function temSaida(e, k) {
+    const oc = x => e.cel.has(x);
+    for (let i = 0; i < 6; i++) { const n = k + VIZ[i]; if (!oc(n) && R.desliza(k, n, oc)) return true; }
+    return false;
+  }
+
   // Força de cada lado: segurança dos Sóis, peças livres e proximidade do Sol rival
   function forcas(e) {
     const art = R.articulacoes(e), f = new Array(e.n).fill(0), sois = [];
@@ -35,15 +48,17 @@
         let viz = 0;
         for (let i = 0; i < 6; i++) if (e.cel.has(ks + VIZ[i])) viz++;
         f[c] -= PERIGO[viz];
-        if (viz >= 4 || art.has(ks) || R.topo(e, ks).t !== 'S') f[c] -= 3 + viz * 1.5;
+        const presa = art.has(ks) || R.topo(e, ks).t !== 'S' || !temSaida(e, ks);
+        if (viz >= 4 || presa) f[c] -= 3 + viz * 1.5;
+        if (!presa) f[c] += P.solLivre;
       }
       const mao = e.mao[c];
-      for (const t of R.ORDEM) if (t !== 'S') f[c] += 1.5 * mao[t];
+      for (const t of R.ORDEM) if (t !== 'S') f[c] += P.mao[t] * mao[t];
     }
     e.cel.forEach((pilha, k) => {
       const p = pilha[pilha.length - 1], c = R.dono(e, p);
       if (c === R.NEUTRO || p.t === 'S') return;
-      if (R.motivoPreso(e, k, art)) { f[c] += 0.5; return; }
+      if (R.motivoPreso(e, k, art) || (RASTEJA[p.t] && pilha.length === 1 && !temSaida(e, k))) { f[c] += P.preso; return; }
       f[c] += LIVRE[p.t];
       let perto = 9;
       for (let i = 0; i < sois.length; i += 2) if (sois[i + 1] !== c) { const d = distancia(k, sois[i]); if (d < perto) perto = d; }
@@ -175,6 +190,6 @@
     return escolhida;
   }
 
-  const api = { escolher, avaliar, utilidades, NIVEIS, estat: () => ({ nos, estourou }) };
+  const api = { escolher, avaliar, utilidades, NIVEIS, P, estat: () => ({ nos, estourou }) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else raiz.IA = api;
 })(typeof window !== 'undefined' ? window : globalThis);
