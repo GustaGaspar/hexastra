@@ -139,6 +139,16 @@
     .cartoes button { padding: 10px 8px; }
     .cartoes b { font-size: 13.5px; }
   }
+  /* relógio */
+  #vezTempo { font-variant-numeric: tabular-nums; padding-left: 10px; border-left: 1px solid var(--linha); transition: color .3s; }
+  #vezTempo:empty { display: none; }
+  #vezTempo.pouco, .mao .rel.pouco { color: #ff6b6b; }
+  .mao .rel { font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600; color: var(--txt2); margin-left: auto; }
+  .mao .rel:empty { display: none; }
+  .mao .rel + small { margin-left: 8px !important; }
+  .regras-sala { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding: 12px; border-radius: 14px; background: rgba(0, 0, 0, .22); border: 1px solid var(--linha); }
+  .regras-sala .mini { margin-bottom: 2px; }
+  .regras-sala .seg button { padding: 7px 4px; font-size: 12.5px; }
   /* tela da sala */
   .sala-caixa { width: min(480px, 100%) !important; }
   .mini { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--txt2); margin-bottom: 4px; }
@@ -265,7 +275,7 @@
 
 <header id="topo">
   <div class="marca"><svg><use href="#i-hex"/></svg><span>HEXASTRA</span></div>
-  <div id="vez"><div class="pilula vidro"><i class="ponto"></i><span id="vezNome">Hexastra</span></div><div id="vezDica"></div><div id="confirmar" class="escondido"><button id="bVoltarJogada">Voltar</button></div></div>
+  <div id="vez"><div class="pilula vidro"><i class="ponto"></i><span id="vezNome">Hexastra</span><span id="vezTempo"></span></div><div id="vezDica"></div><div id="confirmar" class="escondido"><button id="bVoltarJogada">Voltar</button></div></div>
   <nav class="acoes vidro">
     <button id="bDesfazer" title="Desfazer a última jogada (Ctrl+Z)" disabled>Desfazer</button>
     <button id="bRegras">Regras</button>
@@ -318,13 +328,16 @@
         <div class="grupo" id="gPecas"><label>Peças</label>
           <div class="seg" id="segPecas"><button data-v="todas" class="on">Todas</button><button data-v="oficiais">Sem fanmade</button><button data-v="basico">Sem expansões</button></div>
           <p class="dica" id="dicaPecas"></p></div>
+        <div class="grupo" id="gTempo"><label>Tempo de cada jogador</label>
+          <div class="seg" id="segTempo"><button data-v="0" class="on">Sem limite</button><button data-v="3">3 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
+          <p class="dica">Como no xadrez: o seu relógio só corre na sua vez. Se zerar, você perde.</p></div>
         <div class="grupo" id="gNivel"><label>Dificuldade</label>
-          <div class="seg" id="segNivel"><button data-v="facil">Fácil</button><button data-v="normal" class="on">Normal</button><button data-v="dificil">Difícil</button></div></div>
+          <div class="seg" id="segNivel"><button data-v="facil">Fácil</button><button data-v="normal" class="on">Normal</button><button data-v="dificil">Difícil</button><button data-v="impossivel">Impossível</button></div></div>
         <div class="grupo" id="gLado"><label>Você joga com</label>
           <div class="seg" id="segLado"></div></div>
         <div class="grupo oculto-b" id="gSala"><label>Sala</label>
           <div class="campos"><input id="onNome" maxlength="24" placeholder="Nome da sala" aria-label="Nome da sala"><input id="onSenha" maxlength="20" type="password" placeholder="Senha (opcional)" aria-label="Senha da sala"></div>
-          <p class="dica">Você joga com Branco e começa. Na sala dá para chamar amigos pelo link e completar as vagas com bots.</p>
+          <p class="dica">Na sala você escolhe o seu lugar, chama amigos pelo link e completa as vagas com bots.</p>
           <div class="seg oculto-b" id="onLinkBox"><input id="onLink" readonly aria-label="Link da sala" style="flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font:inherit;font-size:12.5px;padding:0 8px"><button id="bCopiar" style="flex:0 0 auto">Copiar</button></div></div>
         <div class="linhaB"><button class="primario" id="bJogar">Jogar</button></div>
       </div>
@@ -338,6 +351,12 @@
     <label class="mini">Sala online</label>
     <h2 id="salaNome">Sala</h2>
     <div class="resumo" id="salaInfo"></div>
+    <div class="regras-sala oculto-b" id="salaRegras">
+      <label class="mini">Regras (só você muda)</label>
+      <div class="seg" id="salaJogo"><button data-v="duelo">Duelo</button><button data-v="duplas">Duplas</button><button data-v="todos">Todos contra Todos</button></div>
+      <div class="seg" id="salaPecas"><button data-v="todas">Todas</button><button data-v="oficiais">Sem fanmade</button><button data-v="basico">Sem expansões</button></div>
+      <div class="seg" id="salaTempo"><button data-v="0">Sem limite</button><button data-v="3">3 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
+    </div>
     <div class="vagas" id="salaLista"></div>
     <div class="seg" style="margin-top:12px"><input id="salaApelido" maxlength="16" placeholder="Seu nick" aria-label="Seu nick" style="flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font:inherit;font-size:14px;padding:0 8px"><button id="bTrocarNome" style="flex:0 0 auto">Trocar nick</button></div>
     <p class="sub" id="salaDica" style="text-align:left;margin:12px 0 0"></p>
@@ -394,19 +413,19 @@
   <div class="caixa vidro">
     <div id="fimTitulo"></div>
     <p id="fimTexto"></p>
-    <div class="linhaB"><button class="primario" id="bDeNovo">Jogar de novo</button><button id="bVerMesa">Ver a mesa</button><button id="bFimMenu">Menu</button></div>
+    <div class="linhaB"><button class="primario" id="bDeNovo">Jogar de novo</button><button id="bVerMesa">Ver a mesa</button><button id="bVoltarSala" class="oculto-b">Voltar à sala</button><button id="bFimMenu">Menu</button></div>
   </div>
 </div>
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=27"></script>
-<script src="lib/three.min.js?v=27"></script>
-<script src="desenhos.js?v=27"></script>
-<script src="fundos.js?v=27"></script>
-<script src="sons.js?v=27"></script>
-<script src="regras.js?v=27"></script>
-<script src="ia.js?v=27"></script>
-<script src="jogo.js?v=27"></script>
+<script src="config.js?v=30"></script>
+<script src="lib/three.min.js?v=30"></script>
+<script src="desenhos.js?v=30"></script>
+<script src="fundos.js?v=30"></script>
+<script src="sons.js?v=30"></script>
+<script src="regras.js?v=30"></script>
+<script src="ia.js?v=30"></script>
+<script src="jogo.js?v=30"></script>
 </body>
 </html>

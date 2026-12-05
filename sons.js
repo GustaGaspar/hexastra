@@ -122,6 +122,7 @@
       tom({ t: t + 0.55, f: 1047, dur: 1.4, vol: 0.06, onda: 'triangle', vib: 5, vibF: 5 });
       tom({ t: t + 0.55, f: 659, dur: 1.4, vol: 0.05, onda: 'triangle' });
     } else if (tipo === 'derrota') [392, 349, 311, 262].forEach((f, i) => tom({ t: t + i * 0.2, f, dur: 0.55, vol: 0.07, onda: 'triangle' }));
+    else if (tipo === 'tique') tom({ t, f: 1250, dur: 0.035, vol: 0.035, onda: 'square', filtro: ['lowpass', 2600] });
     else if (tipo === 'entrou') [659, 880].forEach((f, i) => tom({ t: t + i * 0.11, f, dur: 0.22, vol: 0.06, onda: 'triangle' }));
     else if (tipo === 'inicio') {
       [392, 523, 659, 784].forEach((f, i) => tom({ t: t + i * 0.09, f, dur: 0.3, vol: 0.06, onda: 'triangle' }));

@@ -416,6 +416,18 @@
       if (a.leva !== undefined) e.levou[c] = e.ult.id;
     }
     e.feitas[c]++; e.jogada++;
+    if (a.tipo === 'tempo') {
+      // acabou o tempo de quem estava na vez: perde (em todos contra todos, sai)
+      if (e.modo === 'todos') {
+        u.vivo = e.vivo.slice();
+        e.vivo[c] = false;
+        let vivos = 0, ultimo = EMPATE;
+        for (let x = 0; x < e.n; x++) if (e.vivo[x]) { vivos++; ultimo = x; }
+        if (vivos <= 1) e.fim = ultimo;
+      } else e.fim = 1 - c;
+      e.vez = proximoLado(e, c);
+      return u;
+    }
     if (e.modo === 'todos') {
       // quem teve o Vaga-lume cercado sai; as peças dele ficam na mesa como peças mortas
       let fora = null;

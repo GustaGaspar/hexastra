@@ -10,7 +10,9 @@
   const NIVEIS = {
     facil: { prof: 2, profN: 1, ruido: 9, tempo: 600 },
     normal: { prof: 3, profN: 2, ruido: 2, tempo: 1500 },
-    dificil: { prof: 5, profN: 3, ruido: 0.5, tempo: 2500 }
+    dificil: { prof: 5, profN: 3, ruido: 0.5, tempo: 2500 },
+    // o mais forte possível: busca funda, sem erro de propósito e mais tempo para pensar
+    impossivel: { prof: 9, profN: 4, ruido: 0, tempo: 6000 }
   };
 
   const agora = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());

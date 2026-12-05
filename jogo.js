@@ -733,7 +733,7 @@
       el.className = 'mao vidro'; el.id = 'mao' + c;
       el.style.setProperty('--c', JOG[c].css);
       el.classList.toggle('recolhida', recolhidas.has(c));
-      el.innerHTML = `<button class="cab" title="Mostrar ou esconder as peças"><i></i><span>${nomeLado(c)}</span><small></small><b class="seta">▾</b></button><div class="info"><img class="ic" alt=""><div><b></b><p></p></div></div><div class="lista">` +
+      el.innerHTML = `<button class="cab" title="Mostrar ou esconder as peças"><i></i><span>${nomeLado(c)}</span><span class="rel"></span><small></small><b class="seta">▾</b></button><div class="info"><img class="ic" alt=""><div><b></b><p></p></div></div><div class="lista">` +
         (R.CONJUNTOS[estado.pecas] || R.ORDEM).map(t => `<button class="astro" data-t="${t}" title="${INFO[t].nome}">${icone(t, c)}<span class="nome">${INFO[t].nome}</span><span class="qtd"></span></button>`).join('') + '</div>';
       el.querySelectorAll('.astro').forEach(b => {
         b.addEventListener('click', () => { if (c === estado.vez) selecionarMao(b.dataset.t); });
@@ -888,7 +888,11 @@
   async function executar(a) {
     ocupado = true;
     limparSelecao();
-    if (a.tipo === 'mover') await animarMovimento(a); else som('por', a.t);
+    animando = true;
+    if (a.tipo === 'mover') await animarMovimento(a);
+    else if (a.tipo === 'tempo') { perdeuTempo = estado.vez; som('empate'); avisar(nomeAssento(R.assento(estado)) + ' ficou sem tempo!'); }
+    else som('por', a.t);
+    animando = false;
     const vivosAntes = estado.vivo.slice();
     R.aplicar(estado, a);
     const caidos = vivosAntes.map((v, c) => (v && !estado.vivo[c] ? c : -1)).filter(c => c >= 0);
@@ -1030,6 +1034,8 @@
       else if (f === meuLado) { titulo = 'Vitória!'; texto = preencher('Você cercou ' + (duplas() ? '{um:S} {S} do ' + nomeLado(perdedor) : '{o:S} {S} de ' + JOG[perdedor].nome) + ' pelos 6 lados.'); }
       else { titulo = 'Derrota…'; texto = preencher(duplas() ? '{O:S} {S} do seu time foi cercad{o:S} pelos 6 lados.' : JOG[f].nome + ' cercou {o:S} {seu:S} {S} pelos 6 lados.'); }
     }
+    if (perdeuTempo !== null && f !== R.EMPATE && estado.modo !== 'todos') texto = meuLado === perdeuTempo ? 'O seu tempo acabou.' : (duplas() ? 'O tempo do ' + nomeLado(perdeuTempo) : 'O tempo de ' + nomeAssento(perdeuTempo)) + ' acabou.';
+    $('#bVoltarSala').classList.toggle('oculto-b', !(online() && ON.host));
     $('#fimTitulo').textContent = titulo;
     $('#fimTitulo').style.color = f === R.EMPATE ? '' : JOG[f].css;
     $('#fimTexto').textContent = texto;
@@ -1054,6 +1060,7 @@
     partida++;
     estado = R.novoEstado(cfg.jogo, cfg.lados, cfg.pecas);
     montarMaos();
+    zerarRelogios();
     historico = []; vistas = new Map(); passes = 0; motivoEmpate = '';
     if (Array.isArray(refazer)) for (const a of refazer) refazerJogada(a);
     filaRemota.length = 0; esperandoRemoto = null; pendente = null;
@@ -1080,7 +1087,7 @@
       aoMudar(b.dataset.v);
     });
   }
-  const menu = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel: 'normal', lado: 0, pecas: 'todas', tela: 'modo', aba: 'salas' };
+  const menu = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel: 'normal', lado: 0, pecas: 'todas', tempo: 0, tela: 'modo', aba: 'salas' };
   const DICA_JOGO = {
     duelo: preencher('Um contra um. Vence quem cercar {o:S} {S} rival primeiro.'),
     duplas: preencher('Dois times de 2, peças em dobro e 2 {S+} por time. Basta {um:S} {S} cercad{o:S} para o time perder.') + ' Ordem: Branco 1, Preto 1, Branco 2, Preto 2. Parceiros não combinam jogadas.',
@@ -1103,7 +1110,9 @@
     $('#gEntrar').classList.toggle('oculto-b', criar);
     $('#gCriar').classList.toggle('oculto-b', !criar);
     $('#gSala').classList.toggle('oculto-b', !on);
-    $('#gLados').classList.toggle('oculto-b', menu.jogo !== 'todos');
+    // online: a sala de todos contra todos tem 4 vagas e pode começar com 3
+    $('#gLados').classList.toggle('oculto-b', menu.jogo !== 'todos' || on);
+    $('#gTempo').classList.toggle('oculto-b', menu.modo === 'demo');
     $('#gNivel').classList.toggle('oculto-b', menu.modo !== 'cpu' && menu.modo !== 'demo');
     $('#gLado').classList.toggle('oculto-b', menu.modo !== 'cpu');
     if (on && menu.tela === 'config') ouvirSalas(); else pararSalas();
@@ -1127,6 +1136,7 @@
   $('#bIrCriar').addEventListener('click', () => { som('sel'); menu.aba = 'criar'; marcarSeg('#segAba', 'criar'); ajustarMenu(); });
   $('#bVoltarModo').addEventListener('click', () => { som('sel'); menu.tela = 'modo'; ajustarMenu(); });
   segmento('#segNivel', v => { menu.nivel = v; });
+  segmento('#segTempo', v => { menu.tempo = Number(v); });
   segmento('#segPecas', v => { menu.pecas = v; ajustarMenu(); });
   segmento('#segLado', v => { menu.lado = Number(v); });
   $('#bJogar').addEventListener('click', () => {
@@ -1139,7 +1149,15 @@
   $('#bVoltar').addEventListener('click', () => fechar('#mInicio'));
   $('#bRegras').addEventListener('click', () => abrir('#mRegras'));
   $('#bFecharRegras').addEventListener('click', () => fechar('#mRegras'));
-  $('#bMenu').addEventListener('click', () => abrir('#mInicio'));
+  $('#bMenu').addEventListener('click', () => {
+    // online: quem criou leva todos de volta para a sala (mesmo link)
+    if (online() && jogoAtivo && ON.host) {
+      if (estado.fim !== null || confirm('A partida ainda não acabou. Voltar todos para a sala?')) voltarSala();
+      return;
+    }
+    abrir('#mInicio');
+  });
+  $('#bVoltarSala').addEventListener('click', () => { som('sel'); voltarSala(); });
   $('#bDesfazer').addEventListener('click', desfazerJogada);
   $('#bDeNovo').addEventListener('click', () => { if (online()) enviar({ t: 'novo' }); iniciar(); });
   $('#bVerMesa').addEventListener('click', () => fechar('#mFim'));
@@ -1187,7 +1205,7 @@
   });
 
   // ---------- online: as jogadas passam pelo Firebase (funciona em qualquer rede) ----------
-  const ON = { sessao: 0, ref: null, canal: '', lado: 0, id: '', host: false, jogo: 'duelo', lados: 2, vagas: 2, jogadores: [], jogando: false, codigo: null, alvo: null, refSala: null, dadosSala: null, pronta: null, ouvintes: [], prazo: 0, nomes: {}, prontos: {}, nomeSala: '', pecas: 'todas', bots: {} };
+  const ON = { sessao: 0, ref: null, canal: '', lado: 0, id: '', host: false, jogo: 'duelo', lados: 2, vagas: 2, jogadores: [], jogando: false, codigo: null, alvo: null, refSala: null, dadosSala: null, pronta: null, ouvintes: [], prazo: 0, nomes: {}, prontos: {}, nomeSala: '', pecas: 'todas', bots: {}, tempo: 0, vigias: [] };
   const filaRemota = [];
   let esperandoRemoto = null;
   // sem clicar em nada, a jogada é confirmada sozinha depois de 5 segundos
@@ -1327,6 +1345,8 @@
   // assentos: 0 é quem criou; os outros na ordem em que entraram.
   // pres/N = jogador N conectado; espera/ID = quem entrou e espera a sala encher
   function ouvir(ref, ev, fn) { ref.on(ev, fn); ON.ouvintes.push([ref, ev, fn]); }
+  // ouvintes que só valem durante a partida (saem quando todos voltam para a sala)
+  function vigiar(ref, ev, fn) { ouvir(ref, ev, fn); ON.vigias.push([ref, ev, fn]); }
   // toda mensagem leva quem mandou (de), para cada um ignorar as próprias
   function enviar(msg) { if (ON.ref) ON.ref.child('msgs').push({ d: ON.lado, m: JSON.stringify(Object.assign({ de: ON.id }, msg)) }).catch(() => {}); }
   function sairOnline() {
@@ -1342,16 +1362,17 @@
         enviar({ t: 'saiu', s: ON.lado });
         const meu = ON.ref.child('pres/' + ON.lado);
         meu.onDisconnect().cancel(); meu.remove().catch(() => {});
+        if (ON.host) { const h = ON.ref.child('h'); h.onDisconnect().cancel(); h.remove().catch(() => {}); }
       } else if (ON.host) {
         // quem criou desistiu antes de começar: a sala acaba
-        ON.ref.child('pres/0').onDisconnect().cancel();
+        ON.ref.child('h').onDisconnect().cancel();
         ON.ref.remove().catch(() => {});
       } else if (ON.id) {
         const esp = ON.ref.child('espera/' + ON.id);
         esp.onDisconnect().cancel(); esp.remove().catch(() => {});
       }
     }
-    ON.ref = null; ON.codigo = null; ON.jogando = false; ON.pronta = null; ON.dadosSala = null; ON.host = false; ON.jogadores = []; ON.prontos = {}; ON.bots = {};
+    ON.ref = null; ON.codigo = null; ON.jogando = false; ON.pronta = null; ON.dadosSala = null; ON.host = false; ON.jogadores = []; ON.prontos = {}; ON.bots = {}; ON.vigias = [];
     fechar('#mSala');
   }
   // depois: chave da última mensagem já lida (ao voltar para a partida)
@@ -1367,13 +1388,22 @@
       receber(msg);
     });
   }
+  // na partida: pres/N = jogador N conectado (some se a aba fechar, volta depois de uma queda)
   function ligarPresenca() {
-    const meu = ON.ref.child('pres/' + ON.lado), sessao = ON.sessao;
-    // some se a aba fechar e volta sozinha depois de uma queda de internet
-    ouvir(db.ref('.info/connected'), 'value', s => {
+    const meu = ON.ref.child('pres/' + ON.lado);
+    vigiar(db.ref('.info/connected'), 'value', s => {
       if (s.val() !== true) return;
       meu.onDisconnect().remove();
       meu.set(true).catch(() => {});
+    });
+  }
+  // quem criou: h = a sala está viva (vale na sala e na partida, em qualquer lugar que ele sente)
+  function ligarHost() {
+    const h = ON.ref.child('h'), sessao = ON.sessao;
+    ouvir(db.ref('.info/connected'), 'value', s => {
+      if (s.val() !== true) return;
+      h.onDisconnect().remove();
+      h.set(true).catch(() => {});
       const sala = ON.refSala;
       if (!sala) return;
       sala.onDisconnect().remove();
@@ -1387,7 +1417,7 @@
     for (let s = 0; s < total; s++) {
       if (s === ON.lado || ON.bots[ON.jogadores[s]]) continue;
       let visto = false;
-      ouvir(ON.ref.child('pres/' + s), 'value', snap => {
+      vigiar(ON.ref.child('pres/' + s), 'value', snap => {
         const nome = online() ? nomeAssento(s) : 'Um jogador';
         if (snap.val() === true) { if (visto === 'fora') avisar(nome + ' voltou.'); visto = true; }
         else if (visto === true) { visto = 'fora'; avisar(nome + ' desconectou. Se voltar, a partida continua.'); }
@@ -1401,7 +1431,7 @@
     ON.jogando = true; ON.jogadores = ids;
     if (nomes) ON.nomes = nomes;
     fechar('#mSala');
-    cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: ON.lado, pecas: pecas || 'todas' };
+    cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: ON.lado, pecas: pecas || 'todas', tempo: ON.tempo || 0 };
     salvarRetomar();
     vigiarJogadores(ids.length);
     iniciar();
@@ -1410,24 +1440,30 @@
   function atualizarEspera() {
     const n = ocupados();
     for (const id of Object.keys(ON.prontos)) if (ON.jogadores.indexOf(id) < 0) delete ON.prontos[id];
-    enviar({ t: 'sala', ids: ON.jogadores, vagas: ON.vagas, nomes: soDe(ON.nomes, ON.jogadores), prontos: ON.prontos, sala: ON.nomeSala, jogo: ON.jogo, lados: ON.lados, pecas: ON.pecas, bots: ON.bots });
+    enviar({ t: 'sala', ids: ON.jogadores, vagas: ON.vagas, nomes: soDe(ON.nomes, ON.jogadores), prontos: ON.prontos, sala: ON.nomeSala, jogo: ON.jogo, lados: ON.lados, pecas: ON.pecas, bots: ON.bots, tempo: ON.tempo });
     if (ON.dadosSala) { ON.dadosSala.dentro = n; if (ON.refSala) ON.refSala.child('dentro').set(n).catch(() => {}); }
     desenharSala();
   }
   // a lista tem uma posição por vaga; vaga vazia = null
   const ocupados = () => ON.jogadores.filter(Boolean).length;
-  const vagaLivre = () => { for (let s = 1; s < ON.vagas; s++) if (!ON.jogadores[s]) return s; return -1; };
+  const minimoSala = () => (ON.jogo === 'todos' ? 3 : ON.vagas);
+  const vagaLivre = () => { for (let s = 0; s < ON.vagas; s++) if (!ON.jogadores[s]) return s; return -1; };
   const soDe = (obj, ids) => { const o = {}; for (const id of ids) if (obj[id]) o[id] = obj[id]; return o; };
   const limparNome = x => String(x || '').replace(/[<>]/g, '').trim().slice(0, 16);
   function meuNome() { return limparNome($('#onApelido').value) || 'Jogador'; }
   function iniciarSala() {
     if (!ON.host || ON.jogando) return;
-    const prontos = ON.jogadores.slice(1).every(id => id && (ON.prontos[id] || ON.bots[id]));
-    if (ocupados() < ON.vagas || !prontos) return;
+    // todos contra todos começa com 3 ou 4; as vagas vazias somem e os lugares se juntam
+    const ids = ON.jogadores.filter(Boolean);
+    const prontos = ids.every(id => id === ON.id || ON.prontos[id] || ON.bots[id]);
+    if (ids.length < minimoSala() || !prontos) return;
+    const lados = ON.jogo === 'todos' ? ids.length : ON.lados;
     tirarSala();
-    const nomes = soDe(ON.nomes, ON.jogadores);
-    enviar({ t: 'inicio', ids: ON.jogadores, jogo: ON.jogo, lados: ON.lados, pecas: ON.pecas, nomes, bots: ON.bots });
-    comecarPartida(ON.jogo, ON.lados, ON.jogadores, ON.pecas, nomes);
+    const nomes = soDe(ON.nomes, ids);
+    enviar({ t: 'inicio', ids, jogo: ON.jogo, lados, pecas: ON.pecas, nomes, bots: ON.bots, tempo: ON.tempo });
+    ON.lado = ids.indexOf(ON.id);
+    ligarPresenca();
+    comecarPartida(ON.jogo, lados, ids, ON.pecas, nomes);
   }
   // ----- tela da sala: jogadores, pronto e iniciar -----
   function desenharSala() {
@@ -1435,7 +1471,9 @@
     abrir('#mSala'); fechar('#mInicio');
     const ehDuplas = ON.jogo === 'duplas';
     $('#salaNome').textContent = ON.nomeSala || 'Sala';
-    $('#salaInfo').innerHTML = [NOME_JOGO[ON.jogo] || 'Duelo', ON.vagas + ' jogadores', NOME_PECAS[ON.pecas] || 'Todas as peças', 'Código ' + (ON.codigo || '')].map(x => '<span>' + x + '</span>').join('');
+    $('#salaInfo').innerHTML = [NOME_JOGO[ON.jogo] || 'Duelo', ON.jogo === 'todos' ? '3 ou 4 jogadores' : ON.vagas + ' jogadores', NOME_PECAS[ON.pecas] || 'Todas as peças', ON.tempo ? ON.tempo + ' min cada' : 'Sem limite de tempo', 'Código ' + (ON.codigo || '')].map(x => '<span>' + x + '</span>').join('');
+    $('#salaRegras').classList.toggle('oculto-b', !ON.host);
+    if (ON.host) { marcarSeg('#salaJogo', ON.jogo); marcarSeg('#salaPecas', ON.pecas); marcarSeg('#salaTempo', String(ON.tempo || 0)); }
     $('#salaLink').value = location.origin + location.pathname + '?sala=' + (ON.codigo || '');
     const lista = $('#salaLista');
     lista.textContent = '';
@@ -1466,8 +1504,8 @@
         est.textContent = 'Bot';
         est.classList.add('ok');
       } else if (id) {
-        const ok = s === 0 || !!ON.prontos[id];
-        est.textContent = s === 0 ? 'Anfitrião' : ok ? '✓ Pronto' : 'Não está pronto';
+        const ok = id === ON.hostId || !!ON.prontos[id];
+        est.textContent = id === ON.hostId ? 'Anfitrião' : ok ? '✓ Pronto' : 'Não está pronto';
         est.classList.toggle('ok', ok);
       }
       li.append(ponto, txt, est);
@@ -1482,22 +1520,23 @@
       caixa.className = 'addbot';
       // só quem criou a sala põe e tira bots; os outros escolhem o lugar (e o time)
       if (ON.host && id && ON.bots[id]) li.appendChild(botao('✕', 'Tirar o bot', () => removerBot(id), 'tirabot'));
-      else if (ON.host && id && s > 0) li.appendChild(botao('✕', 'Tirar da sala', () => expulsar(id), 'tirabot'));
-      if (!ON.host && ON.lado !== 0 && s > 0 && (!id || ON.bots[id])) caixa.appendChild(botao(id ? 'Trocar com o bot' : 'Sentar aqui', ehDuplas ? 'Ir para o time ' + cor.nome : 'Jogar com ' + cor.nome, () => mudarLugar(s), 'lugar'));
+      else if (ON.host && id && id !== ON.id) li.appendChild(botao('✕', 'Tirar da sala', () => expulsar(id), 'tirabot'));
+      if (s !== ON.lado && ON.lado >= 0 && (!id || ON.bots[id])) caixa.appendChild(botao(id ? 'Trocar com o bot' : 'Sentar aqui', ehDuplas ? 'Ir para o time ' + cor.nome : 'Jogar com ' + cor.nome, () => mudarLugar(s), 'lugar'));
       if (ON.host && !id) {
         const rot = document.createElement('span');
         rot.className = 'rot'; rot.textContent = 'Pôr bot:';
         caixa.appendChild(rot);
-        for (const v of ['facil', 'normal', 'dificil']) caixa.appendChild(botao(NOME_NIVEL[v], 'Adicionar bot ' + NOME_NIVEL[v], () => adicionarBot(v, s)));
+        for (const v of ['facil', 'normal', 'dificil', 'impossivel']) caixa.appendChild(botao(NOME_NIVEL[v], 'Adicionar bot ' + NOME_NIVEL[v], () => adicionarBot(v, s)));
       }
       if (caixa.children.length) { li.classList.add('combot'); li.appendChild(caixa); }
       lista.appendChild(li);
     }
-    const faltam = ON.vagas - ocupados();
-    const naoProntos = ON.jogadores.slice(1).filter(id => id && !ON.prontos[id] && !ON.bots[id]).length;
+    const faltam = minimoSala() - ocupados();
+    const naoProntos = ON.jogadores.filter(id => id && id !== ON.hostId && !ON.prontos[id] && !ON.bots[id]).length;
     let dica;
     if (faltam > 0) dica = 'Esperando ' + faltam + (faltam > 1 ? ' jogadores entrarem.' : ' jogador entrar.') + ' Mande o link ou espere aparecerem pela lista.';
     else if (naoProntos) dica = naoProntos > 1 ? 'Esperando ' + naoProntos + ' jogadores ficarem prontos.' : 'Esperando 1 jogador ficar pronto.';
+    else if (ocupados() < ON.vagas) dica = ON.host ? 'Dá para começar com ' + ocupados() + ' jogadores ou esperar mais alguém.' : 'Esperando o anfitrião iniciar (ou mais alguém entrar).';
     else dica = ON.host ? 'Todos prontos! Pode iniciar a partida.' : 'Todos prontos! Esperando o anfitrião iniciar.';
     $('#salaDica').textContent = dica;
     if (document.activeElement !== $('#salaApelido')) $('#salaApelido').value = ON.nomes[ON.id] || '';
@@ -1509,9 +1548,78 @@
     bP.textContent = eu ? 'Cancelar pronto' : 'Estou pronto';
     bP.classList.toggle('primario', !eu);
   }
-  const NOME_NIVEL = { facil: 'Fácil', normal: 'Normal', dificil: 'Difícil' };
+  // ----- depois da partida: todos voltam para a mesma sala -----
+  function voltarSala() {
+    if (!online() || !ON.host || !ON.ref) return;
+    enviar({ t: 'lobby' });
+    entrarLobby();
+  }
+  function entrarLobby() {
+    if (!online() || !ON.ref) return;
+    partida++;
+    jogoAtivo = false; ocupado = true; pendente = null; clearInterval(relogioConfirmar);
+    filaRemota.length = 0; esperandoRemoto = null;
+    fechar('#mFim'); fechar('#mInicio');
+    limparSelecao();
+    apagarRetomar();
+    for (const [r, ev, f] of ON.vigias) r.off(ev, f);
+    ON.vigias = [];
+    ON.jogando = false; ON.prontos = {};
+    const ids = ON.jogadores.filter(Boolean);
+    ON.jogadores = Array(ON.vagas).fill(null);
+    ids.forEach((id, i) => { ON.jogadores[i] = id; });
+    ON.lado = ids.indexOf(ON.id);
+    if (ON.host) {
+      const meu = ON.ref.child('pres/' + ON.lado);
+      meu.onDisconnect().cancel(); meu.remove().catch(() => {});
+      // a sala volta para a lista de salas abertas
+      const sala = db.ref('salas/' + ON.codigo);
+      ON.refSala = sala;
+      ON.dadosSala.dentro = ids.length;
+      sala.onDisconnect().remove();
+      sala.set(ON.dadosSala).then(() => { if (ON.pecas !== 'todas' && ON.refSala) ON.refSala.child('pecas').set(ON.pecas).catch(() => {}); }).catch(() => {});
+      atualizarEspera();
+    } else {
+      const meu = ON.ref.child('pres/' + ON.lado);
+      meu.onDisconnect().cancel(); meu.remove().catch(() => {});
+      const esp = ON.ref.child('espera/' + ON.id);
+      esp.onDisconnect().remove(); esp.set(true).catch(() => {});
+      desenharSala();
+    }
+    atualizarHUD();
+  }
+  // quem criou muda as regras dentro da sala
+  function mudarRegraSala(campo, v) {
+    if (!ON.host || ON.jogando) return;
+    if (campo === 'jogo' && v !== ON.jogo) {
+      const vagas = vagasDe(v, 4), ids = ON.jogadores.filter(Boolean);
+      // sobrou gente: tira bots primeiro
+      while (ids.length > vagas) {
+        const b = ids.slice().reverse().find(id => ON.bots[id]);
+        if (!b) break;
+        ids.splice(ids.indexOf(b), 1); delete ON.bots[b]; delete ON.nomes[b];
+      }
+      if (ids.length > vagas) { desenharSala(); $('#salaDica').textContent = 'Tem gente demais para esse jogo: tire alguém da sala antes.'; return; }
+      ON.jogo = v; ON.lados = v === 'duelo' ? 2 : 4; ON.vagas = vagas;
+      ON.jogadores = Array(vagas).fill(null);
+      ids.forEach((id, i) => { ON.jogadores[i] = id; });
+      if (ON.dadosSala) { ON.dadosSala.jogo = v; ON.dadosSala.vagas = vagas; }
+      if (ON.refSala) { ON.refSala.child('jogo').set(v).catch(() => {}); ON.refSala.child('vagas').set(vagas).catch(() => {}); }
+    } else if (campo === 'pecas') {
+      ON.pecas = v;
+      if (ON.refSala) ON.refSala.child('pecas').set(v).catch(() => {});
+    } else if (campo === 'tempo') ON.tempo = Number(v);
+    // regra nova: todos confirmam de novo
+    ON.prontos = {};
+    som('sel');
+    atualizarEspera();
+  }
+  segmento('#salaJogo', v => mudarRegraSala('jogo', v));
+  segmento('#salaPecas', v => mudarRegraSala('pecas', v));
+  segmento('#salaTempo', v => mudarRegraSala('tempo', v));
+  const NOME_NIVEL = { facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', impossivel: 'Impossível' };
   function adicionarBot(nivel, s) {
-    if (!ON.host || ON.jogando || !(s > 0 && s < ON.vagas) || ON.jogadores[s]) return;
+    if (!ON.host || ON.jogando || !(s >= 0 && s < ON.vagas) || ON.jogadores[s]) return;
     const id = 'b' + Math.random().toString(36).slice(2, 6);
     const iguais = Object.values(ON.bots).filter(v => v === nivel).length;
     ON.jogadores[s] = id;
@@ -1522,7 +1630,7 @@
   }
   function removerBot(id) {
     const i = ON.jogadores.indexOf(id);
-    if (!ON.host || ON.jogando || i < 1 || !ON.bots[id]) return;
+    if (!ON.host || ON.jogando || i < 0 || !ON.bots[id]) return;
     ON.jogadores[i] = null;
     delete ON.bots[id]; delete ON.nomes[id];
     som('sel');
@@ -1531,7 +1639,7 @@
   // quem criou a sala tira um jogador; ele volta para o menu
   function expulsar(id) {
     const i = ON.jogadores.indexOf(id);
-    if (!ON.host || ON.jogando || i < 1 || ON.bots[id]) return;
+    if (!ON.host || ON.jogando || i < 0 || id === ON.id || ON.bots[id]) return;
     if (!confirm('Tirar ' + (ON.nomes[id] || 'o jogador') + ' da sala?')) return;
     ON.jogadores[i] = null;
     delete ON.prontos[id];
@@ -1541,13 +1649,14 @@
   }
   // convidado pede para ir a uma vaga livre ou trocar de lugar com um bot
   function mudarLugar(s) {
-    if (ON.host || !ON.ref || ON.jogando) return;
+    if (!ON.ref || ON.jogando) return;
     som('sel');
-    enviar({ t: 'lugar', id: ON.id, s });
+    if (ON.host) { trocarLugar(ON.id, s); ON.lado = ON.jogadores.indexOf(ON.id); desenharSala(); }
+    else enviar({ t: 'lugar', id: ON.id, s });
   }
   function trocarLugar(id, s) {
     const i = ON.jogadores.indexOf(id), alvo = ON.jogadores[s];
-    if (i < 1 || !(s > 0 && s < ON.vagas) || s === i || (alvo && !ON.bots[alvo])) return;
+    if (i < 0 || !(s >= 0 && s < ON.vagas) || s === i || (alvo && !ON.bots[alvo])) return;
     ON.jogadores[i] = alvo || null;
     ON.jogadores[s] = id;
     atualizarEspera();
@@ -1600,11 +1709,11 @@
     } else if (ON.host && msg.t === 'lugar' && !ON.jogando) {
       trocarLugar(msg.id, Number(msg.s));
     } else if (ON.host && msg.t === 'nome' && !ON.jogando) {
-      if (ON.jogadores.indexOf(msg.id) < 1) return;
+      if (ON.jogadores.indexOf(msg.id) < 0 || msg.id === ON.id) return;
       ON.nomes[msg.id] = limparNome(msg.nome) || ON.nomes[msg.id];
       atualizarEspera();
     } else if (ON.host && msg.t === 'pronto' && !ON.jogando) {
-      if (ON.jogadores.indexOf(msg.id) < 1) return;
+      if (ON.jogadores.indexOf(msg.id) < 0 || msg.id === ON.id) return;
       ON.prontos[msg.id] = !!msg.v;
       atualizarEspera();
     } else if (!ON.host && !ON.jogando) {
@@ -1618,16 +1727,16 @@
         // alguém entrou (ou eu mesmo acabei de entrar)
         const n = msg.ids.filter(Boolean).length;
         if (n !== ON.vistos) { ON.vistos = n; som('entrou'); }
-        ON.lado = msg.ids.indexOf(ON.id);
+        ON.lado = msg.ids.indexOf(ON.id); ON.hostId = msg.de;
         ON.jogadores = msg.ids; ON.vagas = msg.vagas || 2; ON.nomes = msg.nomes || {}; ON.prontos = msg.prontos || {}; ON.bots = msg.bots || {};
-        ON.nomeSala = msg.sala || ''; ON.jogo = msg.jogo || 'duelo'; ON.lados = msg.lados || 2; ON.pecas = msg.pecas || 'todas';
+        ON.nomeSala = msg.sala || ''; ON.jogo = msg.jogo || 'duelo'; ON.lados = msg.lados || 2; ON.pecas = msg.pecas || 'todas'; ON.tempo = msg.tempo || 0;
         statusOnline('Você entrou na sala.');
         desenharSala();
       } else if (msg.t === 'inicio' && dentro) {
         const esp = ON.ref.child('espera/' + ON.id);
         esp.onDisconnect().cancel(); esp.remove().catch(() => {});
         ON.lado = msg.ids.indexOf(ON.id);
-        ON.bots = msg.bots || {};
+        ON.bots = msg.bots || {}; ON.tempo = msg.tempo || 0; ON.hostId = msg.de;
         ligarPresenca();
         comecarPartida(msg.jogo || 'duelo', msg.lados || 2, msg.ids, msg.pecas, msg.nomes);
       } else if (msg.t === 'inicio' || (msg.t === 'ocupada' && msg.id === ON.id)) {
@@ -1637,6 +1746,7 @@
       }
     } else if (!ON.jogando) return;
     else if (msg.t === 'novo') { fechar('#mFim'); iniciar(); }
+    else if (msg.t === 'lobby' && msg.de === ON.hostId) entrarLobby();
     else if (msg.t === 'saiu') avisar(nomeAssento(msg.s) + ' saiu da partida.');
     else if (msg.t === 'acao' && msg.a) {
       filaRemota.push(msg.a);
@@ -1657,8 +1767,8 @@
     try { await abrirBanco(); canal = await canalDe(codigo, senha); }
     catch (err) { if (sessao === ON.sessao) statusOnline('Não deu para carregar o modo online. Confira a internet.'); return; }
     if (sessao !== ON.sessao) return;
-    ON.codigo = codigo; ON.lado = 0; ON.id = 'h' + Math.random().toString(36).slice(2, 8); ON.canal = canal; ON.host = true;
-    ON.jogo = menu.jogo; ON.lados = menu.jogo === 'todos' ? menu.lados : menu.jogo === 'duplas' ? 4 : 2;
+    ON.codigo = codigo; ON.lado = 0; ON.id = 'h' + Math.random().toString(36).slice(2, 8); ON.canal = canal; ON.host = true; ON.hostId = ON.id;
+    ON.jogo = menu.jogo; ON.lados = menu.jogo === 'todos' ? 4 : menu.jogo === 'duplas' ? 4 : 2; ON.tempo = menu.tempo || 0;
     ON.vagas = vagasDe(ON.jogo, ON.lados); ON.jogadores = Array(ON.vagas).fill(null); ON.jogadores[0] = ON.id; ON.pecas = menu.pecas;
     ON.nomes = { [ON.id]: meuNome() }; ON.prontos = {}; ON.bots = {}; ON.nomeSala = nome;
     ON.ref = db.ref('partidas/' + canal);
@@ -1678,7 +1788,7 @@
     guardados.push({ c: canal, t: Date.now() });
     guardarCanais(guardados);
     ouvirMsgs();
-    ligarPresenca();
+    ligarHost();
     // quem estava esperando e fechou a aba sai da sala
     ouvir(ON.ref.child('espera'), 'child_removed', snap => {
       if (ON.jogando || sessao !== ON.sessao) return;
@@ -1701,7 +1811,7 @@
     try {
       await abrirBanco();
       const canal = await canalDe(codigo, senha || ''), ref = db.ref('partidas/' + canal);
-      const viva = (await ref.child('pres/0').once('value')).val() === true;
+      const viva = (await ref.child('h').once('value')).val() === true;
       if (sessao !== ON.sessao) return;
       if (!viva) {
         // senha errada cai num canal vazio; sala fechada já saiu da lista
@@ -1718,10 +1828,13 @@
       esp.onDisconnect().remove();
       esp.set(true).catch(() => {});
       // quem criou fechou a sala enquanto eu esperava
-      ouvir(ref.child('pres/0'), 'value', snap => {
+      ouvir(ref.child('h'), 'value', snap => {
         if (snap.val() !== true && !ON.jogando && sessao === ON.sessao) { sairOnline(); abrir('#mInicio'); statusOnline('Quem criou a sala saiu. Escolha outra sala.'); }
       });
-      ouvirMsgs();
+      let ultima = null;
+      (await ref.child('msgs').orderByKey().limitToLast(1).once('value')).forEach(m => { ultima = m.key; });
+      if (sessao !== ON.sessao) return;
+      ouvirMsgs(ultima);
       enviar({ t: 'entrar', id: ON.id, nome: meuNome() });
     } catch (err) {
       if (sessao !== ON.sessao) return;
@@ -1770,17 +1883,20 @@
       try { const m = JSON.parse(s.val().m); if (m) msgs.push(m); } catch (err) { /* mensagem estragada */ }
     });
     let ini = -1;
-    msgs.forEach((m, i) => { if (m.t === 'inicio' || m.t === 'novo') ini = i; });
-    if (ini < 0) { apagarRetomar(); statusOnline('Essa partida não existe mais.'); return; }
+    let sala = -1;
+    msgs.forEach((m, i) => { if (m.t === 'inicio' || m.t === 'novo') ini = i; if (m.t === 'lobby') sala = i; });
+    if (ini < 0 || sala > ini) { apagarRetomar(); statusOnline('Essa partida não existe mais.'); return; }
     const acoes = msgs.slice(ini + 1).filter(m => m.t === 'acao' && m.a).map(m => m.a);
     const inicio = msgs.filter(m => m.t === 'inicio').pop() || {};
     const jogo = inicio.jogo || r.jogo || 'duelo', lados = inicio.lados || r.lados || 2, ids = inicio.ids || [];
     ON.ref = db.ref('partidas/' + r.canal); ON.canal = r.canal; ON.lado = r.lado; ON.id = r.id; ON.host = !!r.host;
     ON.codigo = r.codigo; ON.jogando = true; ON.jogadores = ids; ON.nomes = inicio.nomes || {}; ON.bots = inicio.bots || {};
-    cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: r.lado, pecas: inicio.pecas || r.pecas || 'todas' };
+    cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: r.lado, pecas: inicio.pecas || r.pecas || 'todas', tempo: inicio.tempo || 0 };
+    ON.hostId = inicio.de;
     iniciar(acoes);
     ouvirMsgs(ultima);
     ligarPresenca();
+    if (ON.host) ligarHost();
     vigiarJogadores(ids.length || r.total || vagasDe(jogo, lados));
     avisar('Você voltou para a partida.');
   }
@@ -1797,6 +1913,52 @@
     const ok = () => { $('#bCopiar').textContent = 'Copiado!'; setTimeout(() => { $('#bCopiar').textContent = 'Copiar'; }, 1500); };
     if (navigator.clipboard) navigator.clipboard.writeText(el.value).then(ok, () => {}); else { document.execCommand('copy'); ok(); }
   });
+
+  // ---------- relógio: tempo total de cada jogador, como no xadrez ----------
+  let tempos = [], animando = false, perdeuTempo = null, relAntes = null;
+  const nAssentos = () => (duplas() ? 4 : estado.n);
+  // o computador não tem relógio
+  function temRelogio(s) {
+    if (!cfg.tempo || cfg.modo === 'demo') return false;
+    if (cfg.modo === 'cpu') return s === cfg.lado;
+    if (online()) return !ON.bots[ON.jogadores[s]];
+    return true;
+  }
+  // só quem joga naquele lugar decide que o tempo dele acabou (online, cada um cuida do seu)
+  const relogioMeu = s => cfg.modo === '2p' || ((cfg.modo === 'cpu' || online()) && s === cfg.lado);
+  function zerarRelogios() { tempos = Array.from({ length: nAssentos() }, () => (cfg.tempo || 0) * 60000); perdeuTempo = null; }
+  const formatar = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  const pausado = () => !online() && (!$('#mInicio').classList.contains('oculto') || !$('#mRegras').classList.contains('oculto'));
+  function escreverRelogio(el, ms) {
+    const txt = ms === null ? '' : formatar(ms);
+    if (el.textContent !== txt) { el.textContent = txt; el.classList.toggle('pouco', ms !== null && ms < 20000); return true; }
+    return false;
+  }
+  function andarRelogio(agora) {
+    const dt = relAntes === null ? 0 : Math.max(0, agora - relAntes);
+    relAntes = agora;
+    const ativo = cfg.tempo && jogoAtivo && estado.fim === null;
+    const s = ativo ? R.assento(estado) : -1;
+    if (ativo && temRelogio(s) && !animando && !pendente && !pausado() && tempos[s] > 0) {
+      tempos[s] = Math.max(0, tempos[s] - dt);
+      if (tempos[s] === 0 && relogioMeu(s) && !ocupado) tempoEsgotado();
+    }
+    const mudou = escreverRelogio($('#vezTempo'), ativo && temRelogio(s) ? tempos[s] : null);
+    if (mudou && ativo && relogioMeu(s) && tempos[s] > 0 && tempos[s] <= 10000 && !ocupado) som('tique');
+    // nas reservas (em duplas a reserva é do time, então fica só no topo)
+    for (let c = 0; c < estado.n; c++) {
+      const el = $('#mao' + c + ' .rel');
+      if (el) escreverRelogio(el, cfg.tempo && jogoAtivo && !duplas() && temRelogio(c) ? tempos[c] : null);
+    }
+  }
+  async function tempoEsgotado() {
+    const id = partida, a = { tipo: 'tempo' };
+    limparSelecao();
+    if (online()) enviar({ t: 'acao', a });
+    historico.push(foto());
+    await executar(a);
+    if (id === partida) proximoTurno();
+  }
 
   // ---------- laço principal ----------
   let ultimo = null, tempo = 0;
@@ -1817,6 +1979,7 @@
     FUNDO.anim(tempo, visao.alvo);
     atualizarCamera(dt);
     atualizarMarcadores(tempo, dt);
+    andarRelogio(agora);
     render.render(cena, cam);
   }
 
@@ -1836,7 +1999,7 @@
   // gancho para testes automáticos
   window.__hx = {
     R, pos, cam, visao, pecas, executar,
-    get estado() { return estado; }, get ocupado() { return ocupado; }, get sel() { return sel; }, get alvos() { return alvos; },
+    get estado() { return estado; }, get ocupado() { return ocupado; }, get tempos() { return tempos; }, get sel() { return sel; }, get alvos() { return alvos; },
     iniciar: c => { cfg = Object.assign({ jogo: 'duelo', lados: 4, modo: '2p', nivel: 'normal', lado: 0 }, c); iniciar(); },
     selecionarMao, clique, jogar, desfazerJogada
   };
