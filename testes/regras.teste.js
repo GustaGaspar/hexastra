@@ -165,6 +165,15 @@ function conectado(e) {
   const e = montar([[0, 0, 'aS'], [1, -1, 'aB'], [1, 0, 'bR'], [2, 0, 'bS']], 1);
   ok(R.motivoPreso(e, K(1, 0)) === 'gravidade', 'Tatuzinho ponte encostado na Minhoca rival fica preso pela Minhoca');
   ok(R.movimentos(e, K(1, 0)).length === 0, 'e não pode levar a Minhoca nem outra peça');
+  ok(iguais(R.motivosPreso(e, K(1, 0)), ['gravidade', 'ponte']), 'lista os dois motivos: Minhoca e ponte');
+}
+
+// ---------- todos os motivos de o Tatuzinho não levar uma peça ----------
+{
+  const e = montar([[-1, 0, 'bS'], [0, 0, 'aS'], [1, 0, 'aR']], 0);
+  e.ult = { id: e.cel.get(K(0, 0))[0].id };
+  ok(iguais(R.motivosNaoLeva(e, K(1, 0), K(0, 0)), ['acabou', 'ponte']), 'acabou de se mexer e segura a mesa: os dois motivos');
+  ok(R.motivoNaoLeva(e, K(1, 0), K(0, 0)) === 'acabou', 'motivoNaoLeva continua dando o primeiro');
 }
 
 // ---------- Tatuzinho não leva de novo a mesma peça ----------

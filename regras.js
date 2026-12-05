@@ -194,6 +194,20 @@
     return null;
   }
 
+  // Todos os motivos que prendem a peça (lista vazia = livre pelas regras)
+  function motivosPreso(e, k, art) {
+    const pilha = e.cel.get(k), p = pilha[pilha.length - 1];
+    const d = dono(e, p), res = [];
+    if (d === NEUTRO) return ['morto'];
+    if (!e.sois[d].length) res.push('semSol');
+    if (e.ult && e.ult.tatu && e.ult.id === p.id) res.push('tonto');
+    if (pilha.length === 1) {
+      if (p.t !== 'S' && presoGravidade(e, k, d)) res.push('gravidade');
+      if ((art || articulacoes(e)).has(k)) res.push('ponte');
+    }
+    return res;
+  }
+
   // Rola-bosta: fica parado e passa uma peça vizinha (sozinha no chão) para outro espaço vazio em volta dele
   function carregar(e, k, add) {
     const cel = e.cel;
@@ -294,21 +308,24 @@
     }
   }
 
-  // Por que o Tatuzinho em k não pode levar a peça em x (null = pode)
-  function motivoNaoLeva(e, k, x) {
-    const cel = e.cel, px = cel.get(x);
-    if (!px) return null;
-    if (px.length !== 1) return 'pilha';
-    const q = px[0], dq = dono(e, q);
-    if (dq === NEUTRO) return 'morto';
-    if (q.t !== 'S' && presoGravidade(e, x, dq)) return 'gravidade';
-    if (e.ult && e.ult.id === q.id) return 'acabou';
+  // Todos os motivos de o Tatuzinho em k não poder levar a peça em x (lista vazia = pode)
+  function motivosNaoLeva(e, k, x) {
+    const cel = e.cel, px = cel.get(x), res = [];
+    if (!px) return res;
+    const q = px[px.length - 1], dq = dono(e, q);
+    if (px.length !== 1) res.push('pilha');
+    if (dq === NEUTRO) res.push('morto');
+    else if (px.length === 1 && q.t !== 'S' && presoGravidade(e, x, dq)) res.push('gravidade');
+    if (e.ult && e.ult.id === q.id) res.push('acabou');
     const lado = dono(e, topo(e, k));
-    if (lado !== NEUTRO && e.levou[lado] === q.id) return 'levou';
-    if (!inteiroSem(e, x, x)) return 'ponte';
-    for (let j = 0; j < 6; j++) { const y = k + VIZ[j]; if (y !== x && !cel.has(y)) return null; }
-    return 'semEspaco';
+    if (lado !== NEUTRO && e.levou[lado] === q.id) res.push('levou');
+    if (px.length === 1 && !inteiroSem(e, x, x)) res.push('ponte');
+    let vaga = false;
+    for (let j = 0; j < 6; j++) { const y = k + VIZ[j]; if (y !== x && !cel.has(y)) vaga = true; }
+    if (!vaga) res.push('semEspaco');
+    return res;
   }
+  const motivoNaoLeva = (e, k, x) => motivosNaoLeva(e, k, x)[0] || null;
 
   function movimentos(e, k, art) {
     const pilha = e.cel.get(k);
@@ -485,7 +502,7 @@
   }
 
   const api = {
-    DIRS, VIZ, CENTRO, ORDEM, QTD, SOBE, NEUTRO, EMPATE, cfg, chave, deChave, novoEstado, motivoNaoLeva, clonar, topo, dono, assento, proximoLado,
+    DIRS, VIZ, CENTRO, ORDEM, QTD, SOBE, NEUTRO, EMPATE, cfg, chave, deChave, novoEstado, motivoNaoLeva, motivosNaoLeva, motivosPreso, clonar, topo, dono, assento, proximoLado,
     CONJUNTOS, articulacoes, solObrigatorio, solProibido, desliza, locaisPor, motivoPreso, movimentos, caminho, acoes, cercado, solCercado,
     aplicar, desfazer, assinatura
   };

@@ -194,6 +194,10 @@
   #aviso { position: fixed; left: 50%; bottom: 136px; transform: translate(-50%, 8px); padding: 9px 16px; border-radius: 999px; font-size: 13px; z-index: 6;
     opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; max-width: calc(100vw - 32px); text-align: center; }
   #aviso.ver { opacity: 1; transform: translate(-50%, 0); }
+  #aviso.lista { border-radius: 14px; text-align: left; width: max-content; max-width: min(440px, calc(100vw - 32px)); padding: 10px 16px; line-height: 1.4; }
+  #aviso.lista b { display: block; font-weight: 600; margin-bottom: 4px; }
+  #aviso.lista ul { margin: 0; padding-left: 18px; }
+  #aviso.lista li + li { margin-top: 3px; }
 
   /* janelas */
   .modal { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 18px;
@@ -419,13 +423,13 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=32"></script>
-<script src="lib/three.min.js?v=32"></script>
-<script src="desenhos.js?v=32"></script>
-<script src="fundos.js?v=32"></script>
-<script src="sons.js?v=32"></script>
-<script src="regras.js?v=32"></script>
-<script src="ia.js?v=32"></script>
-<script src="jogo.js?v=32"></script>
+<script src="config.js?v=33"></script>
+<script src="lib/three.min.js?v=33"></script>
+<script src="desenhos.js?v=33"></script>
+<script src="fundos.js?v=33"></script>
+<script src="sons.js?v=33"></script>
+<script src="regras.js?v=33"></script>
+<script src="ia.js?v=33"></script>
+<script src="jogo.js?v=33"></script>
 </body>
 </html>

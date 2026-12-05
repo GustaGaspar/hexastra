@@ -56,7 +56,10 @@
     gravidade: preencher('Presa: tem {um:B} {B} rival encostad{o:B} nela.'),
     semSol: preencher('Enquanto {o:S} {seu:S} {S} não estiver na mesa, você só pode colocar peças.'),
     morto: 'Peça morta: não tem dono e ninguém move.',
-    tonto: preencher('{O:R} {R} acabou de mudar essa peça de lugar: ela não se mexe nesta jogada.')
+    tonto: preencher('{O:R} {R} acabou de mudar essa peça de lugar: ela não se mexe nesta jogada.'),
+    semLeva: preencher('Como {ele:R} não pode sair, só poderia mudar uma vizinha de lugar, e nenhuma pode ser levada agora.'),
+    semCopia: preencher('{O:M} {M} copia quem encosta {nele:M}, e agora só encosta em outr{o:M} {M}.'),
+    semSaida: 'Não tem para onde ir: os espaços em volta estão ocupados ou apertados demais para ela passar.'
   };
 
   // cores do desenho de cada lado e ícones (reserva, cartão e regras)
@@ -570,16 +573,18 @@
   }
   function selecionarPeca(k) {
     const c = estado.vez;
-    if (obrigaSol()) { avisar(preencher(estado.sois[c].length ? 'Agora é obrigatório colocar {o:S} segund{o:S} {S} do time.' : 'Esta é a sua 4ª jogada: {o:S} {S} tem que entrar agora.')); return; }
-    const art = R.articulacoes(estado), motivo = R.motivoPreso(estado, k, art);
+    const art = R.articulacoes(estado);
     const movs = R.movimentos(estado, k, art);
-    limparSelecao();
-    if (!movs.length) {
-      sel = { tipo: 'ver', k };
-      avisar(MOTIVO[motivo] || 'Essa peça não tem para onde ir agora.');
+    if (obrigaSol() || !movs.length) {
+      // a peça principal obrigatória continua escolhida
+      if (!obrigaSol()) limparSelecao();
+      const lista = motivosPeca(k, art, movs);
+      if (!obrigaSol()) sel = { tipo: 'ver', k };
+      avisar(lista.length > 1 ? ['Essa peça não pode se mexer porque:'].concat(lista) : lista[0]);
       tremer(k); som('erro'); atualizarHUD();
       return;
     }
+    limparSelecao();
     const pk = estado.cel.get(k), tp = pk[pk.length - 1].t;
     const carrega = pk.length === 1 && (tp === 'R' || (tp === 'M' && R.VIZ.some(d => { const q = R.topo(estado, k + d); return q && q.t === 'R'; })));
     sel = { tipo: 'peca', k, movs, leva: movs.some(m => m.leva !== undefined), carrega };
@@ -589,6 +594,24 @@
       else alvos.set(m.leva, { tipo: 'etapa', x: m.leva });
     }
     levantar(k, true); mostrarMarcadores(); atualizarHUD(); som('sel');
+  }
+  // todos os motivos (em texto) de a peça em k não poder se mexer
+  function motivosPeca(k, art, movs) {
+    const c = estado.vez, lista = [];
+    const obriga = obrigaSol();
+    if (obriga) lista.push(preencher(estado.sois[c].length ? 'Agora é obrigatório colocar {o:S} segund{o:S} {S} do time.' : 'Esta é a sua 4ª jogada: {o:S} {S} tem que entrar agora.'));
+    const ms = R.motivosPreso(estado, k, art);
+    for (const m of ms) if (!(obriga && m === 'semSol')) lista.push(MOTIVO[m]);
+    if (!movs.length) {
+      const pk = estado.cel.get(k), p = pk[pk.length - 1];
+      const tatu = pk.length === 1 && (p.t === 'R' || (p.t === 'M' && R.VIZ.some(d => { const q = R.topo(estado, k + d); return q && q.t === 'R'; })));
+      if (ms.length === 1 && ms[0] === 'ponte' && tatu) lista.push(MOTIVO.semLeva);
+      else if (!ms.length) {
+        const copia = p.t === 'M' && pk.length === 1 && !R.VIZ.some(d => { const q = R.topo(estado, k + d); return q && q.t !== 'M'; });
+        lista.push(copia ? MOTIVO.semCopia : MOTIVO.semSaida);
+      }
+    }
+    return lista;
   }
   // Tatuzinho: escolhe a peça vizinha, depois onde ela fica em volta dele
   function etapa(a) {
@@ -624,10 +647,10 @@
   const MOTIVO_LEVA = {
     pilha: 'O Tatuzinho só leva peça sozinha no chão, sem nada em cima.',
     morto: 'Peça morta não pode ser levada.',
-    gravidade: 'Essa peça está segura por uma Minhoca e não pode ser levada.',
+    gravidade: preencher('Essa peça está presa por {um:B} {B} rival encostad{o:B} nela.'),
     acabou: 'Essa peça se mexeu na última jogada (de quem jogou logo antes de você). Só dá para levar a partir da próxima.',
     levou: 'O seu time levou essa peça com o Tatuzinho na jogada passada do time. Não pode levar de novo em seguida.',
-    ponte: 'Se essa peça sair, a mesa se parte em duas.',
+    ponte: 'Essa peça está segurando o ninho: se sair, ele se parte em dois.',
     semEspaco: 'Não tem espaço vazio em volta do Tatuzinho para deixar a peça.'
   };
   function clique(x, y) {
@@ -648,8 +671,12 @@
       if (sel && sel.tipo === 'peca' && sel.k === h.k) { limparSelecao(); return; }
       // Tatuzinho escolhido e a vizinha não pode ser levada: explica por quê (clicar de novo escolhe a peça)
       if (sel && sel.tipo === 'peca' && sel.carrega && R.VIZ.indexOf(h.k - sel.k) >= 0 && sel.avisou !== h.k) {
-        const m = R.motivoNaoLeva(estado, sel.k, h.k);
-        if (m) { sel.avisou = h.k; avisar(MOTIVO_LEVA[m]); tremer(h.k); som('erro'); return; }
+        const ms = R.motivosNaoLeva(estado, sel.k, h.k);
+        if (ms.length) {
+          sel.avisou = h.k;
+          avisar(ms.length > 1 ? [preencher('{O:R} {R} não pode levar essa peça porque:')].concat(ms.map(m => MOTIVO_LEVA[m])) : MOTIVO_LEVA[ms[0]]);
+          tremer(h.k); som('erro'); return;
+        }
       }
       const p = R.topo(estado, h.k);
       if (R.dono(estado, p) === estado.vez) { selecionarPeca(h.k); return; }
@@ -833,10 +860,19 @@
   let relogioAviso = 0;
   function avisar(txt) {
     const el = $('#aviso');
-    el.textContent = txt;
+    el.textContent = '';
+    const lista = Array.isArray(txt);
+    el.classList.toggle('lista', lista);
+    if (lista) {
+      const tit = document.createElement('b'); tit.textContent = txt[0]; el.appendChild(tit);
+      const ul = document.createElement('ul');
+      for (const t of txt.slice(1)) { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); }
+      el.appendChild(ul);
+    } else el.textContent = txt;
     el.classList.add('ver');
     clearTimeout(relogioAviso);
-    relogioAviso = setTimeout(() => el.classList.remove('ver'), 2600);
+    // mais motivos = mais tempo para ler
+    relogioAviso = setTimeout(() => el.classList.remove('ver'), lista ? 2600 + 2200 * (txt.length - 1) : 2600);
   }
   const abrir = id => $(id).classList.remove('oculto');
   const fechar = id => $(id).classList.add('oculto');
