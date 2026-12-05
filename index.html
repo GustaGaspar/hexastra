@@ -116,11 +116,18 @@
   .vaga.livre { opacity: .5; border-style: dashed; }
   .vaga.livre > i { background: transparent; box-shadow: none; border: 2px dashed var(--c); }
   .vaga .estado { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, .3); color: var(--txt2); white-space: nowrap; transition: background .3s, color .3s; }
+  .vaga .estado:empty { display: none; }
   .vaga .estado.ok { background: rgba(80, 220, 130, .18); color: #8ff0b0; }
   .vaga.combot { opacity: 1; flex-wrap: wrap; }
-  .vaga.combot > i, .vaga.combot > div:not(.addbot) { opacity: .55; }
-  .addbot { display: flex; gap: 6px; width: 100%; padding-left: 26px; }
+  .vaga.livre.combot > i, .vaga.livre.combot > div:not(.addbot) { opacity: .55; }
+  .vaga > .addbot { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; min-width: 0; }
+  .addbot .rot { font-size: 12px; color: var(--txt2); align-self: center; white-space: nowrap; }
+  @media (max-width: 420px) { .addbot button { padding: 5px 6px; } }
   .addbot button, .tirabot { font: inherit; font-size: 12.5px; color: var(--txt); background: rgba(255, 255, 255, .07); border: 1px solid var(--linha); border-radius: 999px; padding: 5px 11px; cursor: pointer; transition: background .2s, border-color .2s; }
+  .addbot button { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .addbot button.lugar { background: color-mix(in srgb, var(--c) 18%, transparent); border-color: color-mix(in srgb, var(--c) 60%, transparent); }
+  .time-tit { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--c); margin: 6px 0 -2px 4px; }
+  .time-tit:first-child { margin-top: 0; }
   .addbot button:hover, .tirabot:hover { background: color-mix(in srgb, var(--c) 22%, transparent); border-color: var(--c); }
   .tirabot { padding: 4px 9px; line-height: 1; }
   .linhaB button:disabled { opacity: .4; cursor: default; filter: grayscale(.6); }
@@ -345,13 +352,13 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=24"></script>
-<script src="lib/three.min.js?v=24"></script>
-<script src="desenhos.js?v=24"></script>
-<script src="fundos.js?v=24"></script>
-<script src="sons.js?v=24"></script>
-<script src="regras.js?v=24"></script>
-<script src="ia.js?v=24"></script>
-<script src="jogo.js?v=24"></script>
+<script src="config.js?v=25"></script>
+<script src="lib/three.min.js?v=25"></script>
+<script src="desenhos.js?v=25"></script>
+<script src="fundos.js?v=25"></script>
+<script src="sons.js?v=25"></script>
+<script src="regras.js?v=25"></script>
+<script src="ia.js?v=25"></script>
+<script src="jogo.js?v=25"></script>
 </body>
 </html>

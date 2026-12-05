@@ -1395,19 +1395,22 @@
   }
   // quem criou a sala manda a lista para todos; a partida só começa quando ele clicar em Iniciar
   function atualizarEspera() {
-    const n = ON.jogadores.length;
+    const n = ocupados();
     for (const id of Object.keys(ON.prontos)) if (ON.jogadores.indexOf(id) < 0) delete ON.prontos[id];
     enviar({ t: 'sala', ids: ON.jogadores, vagas: ON.vagas, nomes: soDe(ON.nomes, ON.jogadores), prontos: ON.prontos, sala: ON.nomeSala, jogo: ON.jogo, lados: ON.lados, pecas: ON.pecas, bots: ON.bots });
     if (ON.dadosSala) { ON.dadosSala.dentro = n; if (ON.refSala) ON.refSala.child('dentro').set(n).catch(() => {}); }
     desenharSala();
   }
+  // a lista tem uma posição por vaga; vaga vazia = null
+  const ocupados = () => ON.jogadores.filter(Boolean).length;
+  const vagaLivre = () => { for (let s = 1; s < ON.vagas; s++) if (!ON.jogadores[s]) return s; return -1; };
   const soDe = (obj, ids) => { const o = {}; for (const id of ids) if (obj[id]) o[id] = obj[id]; return o; };
   const limparNome = x => String(x || '').replace(/[<>]/g, '').trim().slice(0, 16);
   function meuNome() { return limparNome($('#onApelido').value) || 'Jogador'; }
   function iniciarSala() {
     if (!ON.host || ON.jogando) return;
-    const prontos = ON.jogadores.slice(1).every(id => ON.prontos[id] || ON.bots[id]);
-    if (ON.jogadores.length < ON.vagas || !prontos) return;
+    const prontos = ON.jogadores.slice(1).every(id => id && (ON.prontos[id] || ON.bots[id]));
+    if (ocupados() < ON.vagas || !prontos) return;
     tirarSala();
     const nomes = soDe(ON.nomes, ON.jogadores);
     enviar({ t: 'inicio', ids: ON.jogadores, jogo: ON.jogo, lados: ON.lados, pecas: ON.pecas, nomes, bots: ON.bots });
@@ -1423,8 +1426,17 @@
     $('#salaLink').value = location.origin + location.pathname + '?sala=' + (ON.codigo || '');
     const lista = $('#salaLista');
     lista.textContent = '';
-    for (let s = 0; s < ON.vagas; s++) {
+    // em duplas as vagas aparecem agrupadas por time (0 e 2 juntos, 1 e 3 juntos)
+    const ordem = ehDuplas ? [0, 2, 1, 3] : [...Array(ON.vagas).keys()];
+    for (const s of ordem) {
       const id = ON.jogadores[s], cor = ehDuplas ? JOG[s % 2] : JOG[s];
+      if (ehDuplas && (s === 0 || s === 1)) {
+        const tit = document.createElement('div');
+        tit.className = 'time-tit';
+        tit.style.setProperty('--c', cor.css);
+        tit.textContent = 'Time ' + cor.nome + (s === 0 ? ' · começa' : '');
+        lista.appendChild(tit);
+      }
       const li = document.createElement('div');
       li.className = 'vaga' + (id ? '' : ' livre') + (id === ON.id ? ' eu' : '');
       li.style.setProperty('--c', cor.css);
@@ -1433,7 +1445,7 @@
       const nome = document.createElement('b');
       nome.textContent = id ? (ON.nomes[id] || 'Jogador') : 'Esperando jogador…';
       const sub = document.createElement('small');
-      sub.textContent = (ehDuplas ? 'Time ' + cor.nome : cor.nome) + (s === 0 ? ' · começa' : '') + (id === ON.id ? ' · você' : '');
+      sub.textContent = (ehDuplas ? (id ? '' : 'Vaga livre') : cor.nome + (s === 0 ? ' · começa' : '')) + (id === ON.id ? (ehDuplas ? 'Você' : ' · você') : '');
       txt.append(nome, sub);
       const est = document.createElement('span');
       est.className = 'estado';
@@ -1446,30 +1458,29 @@
         est.classList.toggle('ok', ok);
       }
       li.append(ponto, txt, est);
-      // só quem criou a sala põe e tira bots
-      if (ON.host && id && ON.bots[id]) {
-        const x = document.createElement('button');
-        x.className = 'tirabot'; x.textContent = '✕'; x.title = 'Tirar o bot';
-        x.addEventListener('click', () => removerBot(id));
-        li.appendChild(x);
-      } else if (ON.host && !id) {
-        li.classList.add('combot');
-        sub.textContent = (ehDuplas ? 'Time ' + cor.nome : cor.nome) + ' · ou ponha um bot';
-        const caixa = document.createElement('div');
-        caixa.className = 'addbot';
-        for (const v of ['facil', 'normal', 'dificil']) {
-          const b = document.createElement('button');
-          b.textContent = '+ ' + NOME_NIVEL[v];
-          b.title = 'Adicionar bot ' + NOME_NIVEL[v];
-          b.addEventListener('click', () => adicionarBot(v));
-          caixa.appendChild(b);
-        }
-        li.appendChild(caixa);
+      if (id && ON.bots[id]) sub.textContent = ehDuplas ? 'Computador' : cor.nome + ' · computador';
+      const botao = (txt, titulo, fn, classe) => {
+        const b = document.createElement('button');
+        b.textContent = txt; b.title = titulo; b.className = classe || '';
+        b.addEventListener('click', fn);
+        return b;
+      };
+      const caixa = document.createElement('div');
+      caixa.className = 'addbot';
+      // só quem criou a sala põe e tira bots; os outros escolhem o lugar (e o time)
+      if (ON.host && id && ON.bots[id]) li.appendChild(botao('✕', 'Tirar o bot', () => removerBot(id), 'tirabot'));
+      if (!ON.host && ON.lado !== 0 && s > 0 && (!id || ON.bots[id])) caixa.appendChild(botao(id ? 'Trocar com o bot' : 'Sentar aqui', ehDuplas ? 'Ir para o time ' + cor.nome : 'Jogar com ' + cor.nome, () => mudarLugar(s), 'lugar'));
+      if (ON.host && !id) {
+        const rot = document.createElement('span');
+        rot.className = 'rot'; rot.textContent = 'Pôr bot:';
+        caixa.appendChild(rot);
+        for (const v of ['facil', 'normal', 'dificil']) caixa.appendChild(botao(NOME_NIVEL[v], 'Adicionar bot ' + NOME_NIVEL[v], () => adicionarBot(v, s)));
       }
+      if (caixa.children.length) { li.classList.add('combot'); li.appendChild(caixa); }
       lista.appendChild(li);
     }
-    const faltam = ON.vagas - ON.jogadores.length;
-    const naoProntos = ON.jogadores.slice(1).filter(id => !ON.prontos[id] && !ON.bots[id]).length;
+    const faltam = ON.vagas - ocupados();
+    const naoProntos = ON.jogadores.slice(1).filter(id => id && !ON.prontos[id] && !ON.bots[id]).length;
     let dica;
     if (faltam > 0) dica = 'Esperando ' + faltam + (faltam > 1 ? ' jogadores entrarem.' : ' jogador entrar.') + ' Mande o link ou espere aparecerem pela lista.';
     else if (naoProntos) dica = naoProntos > 1 ? 'Esperando ' + naoProntos + ' jogadores ficarem prontos.' : 'Esperando 1 jogador ficar pronto.';
@@ -1485,11 +1496,11 @@
     bP.classList.toggle('primario', !eu);
   }
   const NOME_NIVEL = { facil: 'Fácil', normal: 'Normal', dificil: 'Difícil' };
-  function adicionarBot(nivel) {
-    if (!ON.host || ON.jogando || ON.jogadores.length >= ON.vagas) return;
+  function adicionarBot(nivel, s) {
+    if (!ON.host || ON.jogando || !(s > 0 && s < ON.vagas) || ON.jogadores[s]) return;
     const id = 'b' + Math.random().toString(36).slice(2, 6);
     const iguais = Object.values(ON.bots).filter(v => v === nivel).length;
-    ON.jogadores.push(id);
+    ON.jogadores[s] = id;
     ON.bots[id] = nivel;
     ON.nomes[id] = 'Bot ' + NOME_NIVEL[nivel] + (iguais ? ' ' + (iguais + 1) : '');
     som('entrou');
@@ -1498,9 +1509,22 @@
   function removerBot(id) {
     const i = ON.jogadores.indexOf(id);
     if (!ON.host || ON.jogando || i < 1 || !ON.bots[id]) return;
-    ON.jogadores.splice(i, 1);
+    ON.jogadores[i] = null;
     delete ON.bots[id]; delete ON.nomes[id];
     som('sel');
+    atualizarEspera();
+  }
+  // convidado pede para ir a uma vaga livre ou trocar de lugar com um bot
+  function mudarLugar(s) {
+    if (ON.host || !ON.ref || ON.jogando) return;
+    som('sel');
+    enviar({ t: 'lugar', id: ON.id, s });
+  }
+  function trocarLugar(id, s) {
+    const i = ON.jogadores.indexOf(id), alvo = ON.jogadores[s];
+    if (i < 1 || !(s > 0 && s < ON.vagas) || s === i || (alvo && !ON.bots[alvo])) return;
+    ON.jogadores[i] = alvo || null;
+    ON.jogadores[s] = id;
     atualizarEspera();
   }
   $('#bIniciar').addEventListener('click', () => { som('sel'); iniciarSala(); });
@@ -1541,12 +1565,15 @@
   function receber(msg) {
     if (!msg || typeof msg !== 'object') return;
     if (ON.host && msg.t === 'entrar') {
-      if (ON.jogando || ON.jogadores.length >= ON.vagas) { if (ON.jogadores.indexOf(msg.id) < 0) enviar({ t: 'ocupada', id: msg.id }); return; }
       if (ON.jogadores.indexOf(msg.id) >= 0) return;
-      ON.jogadores.push(msg.id);
-      ON.nomes[msg.id] = limparNome(msg.nome) || 'Jogador ' + ON.jogadores.length;
+      const s = vagaLivre();
+      if (ON.jogando || s < 0) { enviar({ t: 'ocupada', id: msg.id }); return; }
+      ON.jogadores[s] = msg.id;
+      ON.nomes[msg.id] = limparNome(msg.nome) || 'Jogador ' + (s + 1);
       som('entrou');
       atualizarEspera();
+    } else if (ON.host && msg.t === 'lugar' && !ON.jogando) {
+      trocarLugar(msg.id, Number(msg.s));
     } else if (ON.host && msg.t === 'nome' && !ON.jogando) {
       if (ON.jogadores.indexOf(msg.id) < 1) return;
       ON.nomes[msg.id] = limparNome(msg.nome) || ON.nomes[msg.id];
@@ -1560,7 +1587,9 @@
       if (msg.t === 'sala' && dentro) {
         clearTimeout(ON.prazo);
         // alguém entrou (ou eu mesmo acabei de entrar)
-        if (msg.ids.length !== ON.vistos) { ON.vistos = msg.ids.length; som('entrou'); }
+        const n = msg.ids.filter(Boolean).length;
+        if (n !== ON.vistos) { ON.vistos = n; som('entrou'); }
+        ON.lado = msg.ids.indexOf(ON.id);
         ON.jogadores = msg.ids; ON.vagas = msg.vagas || 2; ON.nomes = msg.nomes || {}; ON.prontos = msg.prontos || {}; ON.bots = msg.bots || {};
         ON.nomeSala = msg.sala || ''; ON.jogo = msg.jogo || 'duelo'; ON.lados = msg.lados || 2; ON.pecas = msg.pecas || 'todas';
         statusOnline('Você entrou na sala.');
@@ -1601,7 +1630,7 @@
     if (sessao !== ON.sessao) return;
     ON.codigo = codigo; ON.lado = 0; ON.id = 'h' + Math.random().toString(36).slice(2, 8); ON.canal = canal; ON.host = true;
     ON.jogo = menu.jogo; ON.lados = menu.jogo === 'todos' ? menu.lados : menu.jogo === 'duplas' ? 4 : 2;
-    ON.vagas = vagasDe(ON.jogo, ON.lados); ON.jogadores = [ON.id]; ON.pecas = menu.pecas;
+    ON.vagas = vagasDe(ON.jogo, ON.lados); ON.jogadores = Array(ON.vagas).fill(null); ON.jogadores[0] = ON.id; ON.pecas = menu.pecas;
     ON.nomes = { [ON.id]: meuNome() }; ON.prontos = {}; ON.bots = {}; ON.nomeSala = nome;
     ON.ref = db.ref('partidas/' + canal);
     ON.refSala = db.ref('salas/' + codigo);
@@ -1625,7 +1654,7 @@
     ouvir(ON.ref.child('espera'), 'child_removed', snap => {
       if (ON.jogando || sessao !== ON.sessao) return;
       const i = ON.jogadores.indexOf(snap.key);
-      if (i > 0) { ON.jogadores.splice(i, 1); delete ON.prontos[snap.key]; atualizarEspera(); }
+      if (i > 0) { ON.jogadores[i] = null; delete ON.prontos[snap.key]; atualizarEspera(); }
     });
   }
   async function entrarSala(codigo, senha) {
