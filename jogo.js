@@ -329,7 +329,9 @@
   const travado = () => ehCPU() || remoto();
   const duplas = () => estado.modo === 'duplas';
   const nomeLado = c => (duplas() ? 'Time ' : '') + JOG[c].nome;
-  const nomeAssento = s => (duplas() ? JOG[s % 2].nome + ' ' + (s < 2 ? 1 : 2) : JOG[s].nome);
+  const corAssento = s => (duplas() ? JOG[s % 2].nome + ' ' + (s < 2 ? 1 : 2) : JOG[s].nome);
+  // online: usa o nome que cada jogador escolheu
+  const nomeAssento = s => (online() && ON.nomes[ON.jogadores[s]]) || corAssento(s);
   const obrigaSol = () => R.solObrigatorio(estado, estado.vez);
 
   const pos = (k, nivel) => {
@@ -748,7 +750,7 @@
   function rotuloMao(c) {
     if (!estado.vivo[c]) return 'eliminado';
     if (cfg.modo === 'demo') return 'computador';
-    if (online()) return duplas() ? (c === cfg.lado % 2 ? 'seu time' : 'adversários') : c === cfg.lado ? 'você' : 'adversário';
+    if (online()) return duplas() ? (c === cfg.lado % 2 ? 'seu time' : 'adversários') : c === cfg.lado ? 'você' : nomeAssento(c);
     if (cfg.modo !== 'cpu') return '';
     if (duplas()) return c === cfg.lado % 2 ? 'você + computador' : 'computador';
     return c === cfg.lado ? 'você' : 'computador';
@@ -1167,7 +1169,7 @@
   });
 
   // ---------- online: as jogadas passam pelo Firebase (funciona em qualquer rede) ----------
-  const ON = { sessao: 0, ref: null, canal: '', lado: 0, id: '', host: false, jogo: 'duelo', lados: 2, vagas: 2, jogadores: [], jogando: false, codigo: null, alvo: null, refSala: null, dadosSala: null, pronta: null, ouvintes: [], prazo: 0 };
+  const ON = { sessao: 0, ref: null, canal: '', lado: 0, id: '', host: false, jogo: 'duelo', lados: 2, vagas: 2, jogadores: [], jogando: false, codigo: null, alvo: null, refSala: null, dadosSala: null, pronta: null, ouvintes: [], prazo: 0, nomes: {}, prontos: {}, nomeSala: '', pecas: 'todas' };
   const filaRemota = [];
   let esperandoRemoto = null;
   // sem clicar em nada, a jogada é confirmada sozinha depois de 5 segundos
@@ -1331,7 +1333,8 @@
         esp.onDisconnect().cancel(); esp.remove().catch(() => {});
       }
     }
-    ON.ref = null; ON.codigo = null; ON.jogando = false; ON.pronta = null; ON.dadosSala = null; ON.host = false; ON.jogadores = [];
+    ON.ref = null; ON.codigo = null; ON.jogando = false; ON.pronta = null; ON.dadosSala = null; ON.host = false; ON.jogadores = []; ON.prontos = {};
+    fechar('#mSala');
   }
   // depois: chave da última mensagem já lida (ao voltar para a partida)
   function ouvirMsgs(depois) {
@@ -1375,34 +1378,113 @@
   }
   const NOME_JOGO = { duelo: 'Duelo', duplas: 'Duplas', todos: 'Todos contra Todos' };
   const vagasDe = (jogo, lados) => (jogo === 'duplas' ? 4 : jogo === 'todos' ? (lados === 3 ? 3 : 4) : 2);
-  function comecarPartida(jogo, lados, ids, pecas) {
+  function comecarPartida(jogo, lados, ids, pecas, nomes) {
     clearTimeout(ON.prazo);
     ON.jogando = true; ON.jogadores = ids;
+    if (nomes) ON.nomes = nomes;
+    fechar('#mSala');
     cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: ON.lado, pecas: pecas || 'todas' };
     salvarRetomar();
     vigiarJogadores(ids.length);
     iniciar();
   }
-  // quem criou a sala: mostra quantos já entraram e começa quando enche
+  // quem criou a sala manda a lista para todos; a partida só começa quando ele clicar em Iniciar
   function atualizarEspera() {
-    const n = ON.jogadores.length, v = ON.vagas;
-    enviar({ t: 'sala', ids: ON.jogadores, vagas: v });
-    if (n >= v) {
-      tirarSala();
-      enviar({ t: 'inicio', ids: ON.jogadores, jogo: ON.jogo, lados: ON.lados, pecas: ON.pecas });
-      comecarPartida(ON.jogo, ON.lados, ON.jogadores, ON.pecas);
-      return;
-    }
+    const n = ON.jogadores.length;
+    for (const id of Object.keys(ON.prontos)) if (ON.jogadores.indexOf(id) < 0) delete ON.prontos[id];
+    enviar({ t: 'sala', ids: ON.jogadores, vagas: ON.vagas, nomes: soDe(ON.nomes, ON.jogadores), prontos: ON.prontos, sala: ON.nomeSala, jogo: ON.jogo, lados: ON.lados, pecas: ON.pecas });
     if (ON.dadosSala) { ON.dadosSala.dentro = n; if (ON.refSala) ON.refSala.child('dentro').set(n).catch(() => {}); }
-    statusOnline('Sala "' + ON.dadosSala.nome + '" (' + NOME_JOGO[ON.jogo] + '): ' + n + ' de ' + v + ' jogadores. A partida começa quando completar.');
+    desenharSala();
   }
+  const soDe = (obj, ids) => { const o = {}; for (const id of ids) if (obj[id]) o[id] = obj[id]; return o; };
+  const limparNome = x => String(x || '').replace(/[<>]/g, '').trim().slice(0, 16);
+  function meuNome() { return limparNome($('#onApelido').value) || 'Jogador'; }
+  function iniciarSala() {
+    if (!ON.host || ON.jogando) return;
+    const prontos = ON.jogadores.slice(1).every(id => ON.prontos[id]);
+    if (ON.jogadores.length < ON.vagas || !prontos) return;
+    tirarSala();
+    const nomes = soDe(ON.nomes, ON.jogadores);
+    enviar({ t: 'inicio', ids: ON.jogadores, jogo: ON.jogo, lados: ON.lados, pecas: ON.pecas, nomes });
+    comecarPartida(ON.jogo, ON.lados, ON.jogadores, ON.pecas, nomes);
+  }
+  // ----- tela da sala: jogadores, pronto e iniciar -----
+  function desenharSala() {
+    if (ON.jogando || !ON.ref) return;
+    abrir('#mSala'); fechar('#mInicio');
+    const ehDuplas = ON.jogo === 'duplas';
+    $('#salaNome').textContent = ON.nomeSala || 'Sala';
+    $('#salaInfo').innerHTML = [NOME_JOGO[ON.jogo] || 'Duelo', ON.vagas + ' jogadores', NOME_PECAS[ON.pecas] || 'Todas as peças', 'Código ' + (ON.codigo || '')].map(x => '<span>' + x + '</span>').join('');
+    $('#salaLink').value = location.origin + location.pathname + '?sala=' + (ON.codigo || '');
+    const lista = $('#salaLista');
+    lista.textContent = '';
+    for (let s = 0; s < ON.vagas; s++) {
+      const id = ON.jogadores[s], cor = ehDuplas ? JOG[s % 2] : JOG[s];
+      const li = document.createElement('div');
+      li.className = 'vaga' + (id ? '' : ' livre') + (id === ON.id ? ' eu' : '');
+      li.style.setProperty('--c', cor.css);
+      const ponto = document.createElement('i');
+      const txt = document.createElement('div');
+      const nome = document.createElement('b');
+      nome.textContent = id ? (ON.nomes[id] || 'Jogador') : 'Esperando jogador…';
+      const sub = document.createElement('small');
+      sub.textContent = (ehDuplas ? 'Time ' + cor.nome : cor.nome) + (s === 0 ? ' · começa' : '') + (id === ON.id ? ' · você' : '');
+      txt.append(nome, sub);
+      const est = document.createElement('span');
+      est.className = 'estado';
+      if (id) {
+        const ok = s === 0 || !!ON.prontos[id];
+        est.textContent = s === 0 ? 'Anfitrião' : ok ? '✓ Pronto' : 'Não está pronto';
+        est.classList.toggle('ok', ok);
+      }
+      li.append(ponto, txt, est);
+      lista.appendChild(li);
+    }
+    const faltam = ON.vagas - ON.jogadores.length;
+    const naoProntos = ON.jogadores.slice(1).filter(id => !ON.prontos[id]).length;
+    let dica;
+    if (faltam > 0) dica = 'Esperando ' + faltam + (faltam > 1 ? ' jogadores entrarem.' : ' jogador entrar.') + ' Mande o link ou espere aparecerem pela lista.';
+    else if (naoProntos) dica = naoProntos > 1 ? 'Esperando ' + naoProntos + ' jogadores ficarem prontos.' : 'Esperando 1 jogador ficar pronto.';
+    else dica = ON.host ? 'Todos prontos! Pode iniciar a partida.' : 'Todos prontos! Esperando o anfitrião iniciar.';
+    $('#salaDica').textContent = dica;
+    const bI = $('#bIniciar'), bP = $('#bPronto');
+    bI.classList.toggle('oculto-b', !ON.host);
+    bI.disabled = faltam > 0 || naoProntos > 0;
+    bP.classList.toggle('oculto-b', ON.host);
+    const eu = !!ON.prontos[ON.id];
+    bP.textContent = eu ? 'Cancelar pronto' : 'Estou pronto';
+    bP.classList.toggle('primario', !eu);
+  }
+  $('#bIniciar').addEventListener('click', () => { som('sel'); iniciarSala(); });
+  $('#bPronto').addEventListener('click', () => {
+    if (ON.host || !ON.ref || ON.jogando) return;
+    const v = !ON.prontos[ON.id];
+    ON.prontos[ON.id] = v;
+    som('sel');
+    enviar({ t: 'pronto', id: ON.id, v });
+    desenharSala();
+  });
+  $('#bSairSala').addEventListener('click', () => { som('sel'); sairOnline(); abrir('#mInicio'); statusOnline('Você saiu da sala.'); });
+  $('#bCopiarSala').addEventListener('click', () => {
+    const el = $('#salaLink');
+    el.select();
+    const ok = () => { $('#bCopiarSala').textContent = 'Copiado!'; setTimeout(() => { $('#bCopiarSala').textContent = 'Copiar link'; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(el.value).then(ok, () => {}); else { document.execCommand('copy'); ok(); }
+  });
+  try { $('#onApelido').value = localStorage.getItem('hexastra.nome') || ''; } catch (err) { /* sem armazenamento */ }
+  $('#onApelido').addEventListener('change', () => { try { localStorage.setItem('hexastra.nome', meuNome()); } catch (err) { /* sem armazenamento */ } });
   function receber(msg) {
     if (!msg || typeof msg !== 'object') return;
     if (ON.host && msg.t === 'entrar') {
       if (ON.jogando || ON.jogadores.length >= ON.vagas) { if (ON.jogadores.indexOf(msg.id) < 0) enviar({ t: 'ocupada', id: msg.id }); return; }
       if (ON.jogadores.indexOf(msg.id) >= 0) return;
       ON.jogadores.push(msg.id);
+      ON.nomes[msg.id] = limparNome(msg.nome) || 'Jogador ' + ON.jogadores.length;
       som('entrou');
+      atualizarEspera();
+    } else if (ON.host && msg.t === 'pronto' && !ON.jogando) {
+      if (ON.jogadores.indexOf(msg.id) < 1) return;
+      ON.prontos[msg.id] = !!msg.v;
       atualizarEspera();
     } else if (!ON.host && !ON.jogando) {
       const dentro = msg.ids && msg.ids.indexOf(ON.id) >= 0;
@@ -1410,15 +1492,19 @@
         clearTimeout(ON.prazo);
         // alguém entrou (ou eu mesmo acabei de entrar)
         if (msg.ids.length !== ON.vistos) { ON.vistos = msg.ids.length; som('entrou'); }
-        statusOnline('Você entrou na sala: ' + msg.ids.length + ' de ' + msg.vagas + ' jogadores. A partida começa quando completar.');
+        ON.jogadores = msg.ids; ON.vagas = msg.vagas || 2; ON.nomes = msg.nomes || {}; ON.prontos = msg.prontos || {};
+        ON.nomeSala = msg.sala || ''; ON.jogo = msg.jogo || 'duelo'; ON.lados = msg.lados || 2; ON.pecas = msg.pecas || 'todas';
+        statusOnline('Você entrou na sala.');
+        desenharSala();
       } else if (msg.t === 'inicio' && dentro) {
         const esp = ON.ref.child('espera/' + ON.id);
         esp.onDisconnect().cancel(); esp.remove().catch(() => {});
         ON.lado = msg.ids.indexOf(ON.id);
         ligarPresenca();
-        comecarPartida(msg.jogo || 'duelo', msg.lados || 2, msg.ids, msg.pecas);
+        comecarPartida(msg.jogo || 'duelo', msg.lados || 2, msg.ids, msg.pecas, msg.nomes);
       } else if (msg.t === 'inicio' || (msg.t === 'ocupada' && msg.id === ON.id)) {
         sairOnline();
+        abrir('#mInicio');
         statusOnline('Essa sala já está cheia ou a partida já começou.');
       }
     } else if (!ON.jogando) return;
@@ -1446,14 +1532,14 @@
     ON.codigo = codigo; ON.lado = 0; ON.id = 'h' + Math.random().toString(36).slice(2, 8); ON.canal = canal; ON.host = true;
     ON.jogo = menu.jogo; ON.lados = menu.jogo === 'todos' ? menu.lados : menu.jogo === 'duplas' ? 4 : 2;
     ON.vagas = vagasDe(ON.jogo, ON.lados); ON.jogadores = [ON.id]; ON.pecas = menu.pecas;
+    ON.nomes = { [ON.id]: meuNome() }; ON.prontos = {}; ON.nomeSala = nome;
     ON.ref = db.ref('partidas/' + canal);
     ON.refSala = db.ref('salas/' + codigo);
     ON.dadosSala = { nome, senha: !!senha, criada: firebase.database.ServerValue.TIMESTAMP, jogo: ON.jogo, vagas: ON.vagas, dentro: 1 };
     ON.pronta = () => {
       clearTimeout(ON.prazo);
-      $('#onLink').value = location.origin + location.pathname + '?sala=' + codigo;
-      $('#onLinkBox').classList.remove('oculto-b');
-      statusOnline('Sala "' + nome + '" (' + NOME_JOGO[ON.jogo] + ') criada' + (senha ? ' com senha' : '') + '. Ela aparece na lista; se preferir, mande o link. 1 de ' + ON.vagas + ' jogadores…');
+      statusOnline('Sala "' + nome + '" criada.');
+      desenharSala();
     };
     ON.prazo = setTimeout(() => {
       if (sessao !== ON.sessao || !ON.pronta) return;
@@ -1469,7 +1555,7 @@
     ouvir(ON.ref.child('espera'), 'child_removed', snap => {
       if (ON.jogando || sessao !== ON.sessao) return;
       const i = ON.jogadores.indexOf(snap.key);
-      if (i > 0) { ON.jogadores.splice(i, 1); atualizarEspera(); }
+      if (i > 0) { ON.jogadores.splice(i, 1); delete ON.prontos[snap.key]; atualizarEspera(); }
     });
   }
   async function entrarSala(codigo, senha) {
@@ -1505,10 +1591,10 @@
       esp.set(true).catch(() => {});
       // quem criou fechou a sala enquanto eu esperava
       ouvir(ref.child('pres/0'), 'value', snap => {
-        if (snap.val() !== true && !ON.jogando && sessao === ON.sessao) { sairOnline(); statusOnline('Quem criou a sala saiu. Escolha outra sala.'); }
+        if (snap.val() !== true && !ON.jogando && sessao === ON.sessao) { sairOnline(); abrir('#mInicio'); statusOnline('Quem criou a sala saiu. Escolha outra sala.'); }
       });
       ouvirMsgs();
-      enviar({ t: 'entrar', id: ON.id });
+      enviar({ t: 'entrar', id: ON.id, nome: meuNome() });
     } catch (err) {
       if (sessao !== ON.sessao) return;
       clearTimeout(ON.prazo);
@@ -1562,7 +1648,7 @@
     const inicio = msgs.filter(m => m.t === 'inicio').pop() || {};
     const jogo = inicio.jogo || r.jogo || 'duelo', lados = inicio.lados || r.lados || 2, ids = inicio.ids || [];
     ON.ref = db.ref('partidas/' + r.canal); ON.canal = r.canal; ON.lado = r.lado; ON.id = r.id; ON.host = !!r.host;
-    ON.codigo = r.codigo; ON.jogando = true; ON.jogadores = ids;
+    ON.codigo = r.codigo; ON.jogando = true; ON.jogadores = ids; ON.nomes = inicio.nomes || {};
     cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: r.lado, pecas: inicio.pecas || r.pecas || 'todas' };
     iniciar(acoes);
     ouvirMsgs(ultima);

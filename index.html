@@ -103,6 +103,21 @@
   .mao.recolhida .info { width: 260px; right: auto; }
   body.multi #mao0 .info, body.multi #mao1 .info { top: auto; bottom: calc(100% + 8px); }
   #cartao { display: none !important; }
+  /* tela da sala */
+  .sala-caixa { width: min(480px, 100%) !important; }
+  .mini { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--txt2); margin-bottom: 4px; }
+  .vagas { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+  .vaga { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 13px; background: rgba(255, 255, 255, .05); border: 1px solid var(--linha); animation: surgir .3s ease; transition: border-color .3s, background .3s; }
+  .vaga > i { width: 14px; height: 14px; border-radius: 50%; background: var(--c); box-shadow: 0 0 12px var(--c); flex: none; }
+  .vaga > div { flex: 1; min-width: 0; }
+  .vaga b { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vaga small { font-size: 12px; color: var(--txt2); }
+  .vaga.eu { border-color: color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 9%, transparent); }
+  .vaga.livre { opacity: .5; border-style: dashed; }
+  .vaga.livre > i { background: transparent; box-shadow: none; border: 2px dashed var(--c); }
+  .vaga .estado { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, .3); color: var(--txt2); white-space: nowrap; transition: background .3s, color .3s; }
+  .vaga .estado.ok { background: rgba(80, 220, 130, .18); color: #8ff0b0; }
+  .linhaB button:disabled { opacity: .4; cursor: default; filter: grayscale(.6); }
   /* reserva recolhível */
   .mao .cab { background: none; border: 0; color: inherit; width: 100%; text-align: left; cursor: pointer; }
   .mao .cab .seta { font-size: 12px; color: var(--txt2); transition: transform .3s; margin-left: 4px; }
@@ -233,6 +248,8 @@
     <div class="grupo"><label>Quem joga</label>
       <div class="seg" id="segModo"><button data-v="cpu" class="on">Contra o computador</button><button data-v="2p">Todos na mesma tela</button><button data-v="online">Online</button><button data-v="demo">Assistir</button></div></div>
     <div class="grupo oculto-b" id="gOnline">
+      <label>Seu nome</label>
+      <div class="campos"><input id="onApelido" maxlength="16" placeholder="Como os outros vão te ver" aria-label="Seu nome"></div>
       <div class="cartao-sala"><label>Criar sala</label>
       <div class="resumo" id="resumoSala"></div>
       <div class="campos"><input id="onNome" maxlength="24" placeholder="Nome da sala" aria-label="Nome da sala"><input id="onSenha" maxlength="20" type="password" placeholder="Senha (opcional)" aria-label="Senha da sala"></div>
@@ -251,6 +268,22 @@
       <button class="primario" id="bJogar">Jogar</button>
       <button id="bComo">Como jogar</button>
       <button id="bVoltar" class="oculto-b">Voltar à partida</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal oculto" id="mSala">
+  <div class="caixa vidro sala-caixa">
+    <label class="mini">Sala online</label>
+    <h2 id="salaNome">Sala</h2>
+    <div class="resumo" id="salaInfo"></div>
+    <div class="vagas" id="salaLista"></div>
+    <p class="sub" id="salaDica" style="text-align:left;margin:12px 0 0"></p>
+    <div class="seg" style="margin-top:12px"><input id="salaLink" readonly aria-label="Link da sala" style="flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font:inherit;font-size:12.5px;padding:0 8px"><button id="bCopiarSala" style="flex:0 0 auto">Copiar link</button></div>
+    <div class="linhaB">
+      <button class="primario" id="bPronto">Estou pronto</button>
+      <button class="primario" id="bIniciar" disabled>Iniciar partida</button>
+      <button id="bSairSala">Sair da sala</button>
     </div>
   </div>
 </div>
@@ -305,13 +338,13 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=20"></script>
-<script src="lib/three.min.js?v=20"></script>
-<script src="desenhos.js?v=20"></script>
-<script src="fundos.js?v=20"></script>
-<script src="sons.js?v=20"></script>
-<script src="regras.js?v=20"></script>
-<script src="ia.js?v=20"></script>
-<script src="jogo.js?v=20"></script>
+<script src="config.js?v=21"></script>
+<script src="lib/three.min.js?v=21"></script>
+<script src="desenhos.js?v=21"></script>
+<script src="fundos.js?v=21"></script>
+<script src="sons.js?v=21"></script>
+<script src="regras.js?v=21"></script>
+<script src="ia.js?v=21"></script>
+<script src="jogo.js?v=21"></script>
 </body>
 </html>
