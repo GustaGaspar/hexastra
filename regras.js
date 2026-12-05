@@ -294,6 +294,22 @@
     }
   }
 
+  // Por que o Tatuzinho em k não pode levar a peça em x (null = pode)
+  function motivoNaoLeva(e, k, x) {
+    const cel = e.cel, px = cel.get(x);
+    if (!px) return null;
+    if (px.length !== 1) return 'pilha';
+    const q = px[0], dq = dono(e, q);
+    if (dq === NEUTRO) return 'morto';
+    if (q.t !== 'S' && presoGravidade(e, x, dq)) return 'gravidade';
+    if (e.ult && e.ult.id === q.id) return 'acabou';
+    const lado = dono(e, topo(e, k));
+    if (lado !== NEUTRO && e.levou[lado] === q.id) return 'levou';
+    if (!inteiroSem(e, x, x)) return 'ponte';
+    for (let j = 0; j < 6; j++) { const y = k + VIZ[j]; if (y !== x && !cel.has(y)) return null; }
+    return 'semEspaco';
+  }
+
   function movimentos(e, k, art) {
     const pilha = e.cel.get(k);
     if (!pilha) return [];
@@ -469,7 +485,7 @@
   }
 
   const api = {
-    DIRS, VIZ, CENTRO, ORDEM, QTD, SOBE, NEUTRO, EMPATE, cfg, chave, deChave, novoEstado, clonar, topo, dono, assento, proximoLado,
+    DIRS, VIZ, CENTRO, ORDEM, QTD, SOBE, NEUTRO, EMPATE, cfg, chave, deChave, novoEstado, motivoNaoLeva, clonar, topo, dono, assento, proximoLado,
     CONJUNTOS, articulacoes, solObrigatorio, solProibido, desliza, locaisPor, motivoPreso, movimentos, caminho, acoes, cercado, solCercado,
     aplicar, desfazer, assinatura
   };

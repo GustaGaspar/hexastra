@@ -319,7 +319,7 @@
   let cfg = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel: 'normal', lado: 0 };
   let partida = 0, jogoAtivo = false, ocupado = true, passes = 0, motivoEmpate = '';
   let sel = null, alvos = new Map(), historico = [], vistas = new Map();
-  let pendente = null, faltaConfirmar = 0; // online: jogada feita e ainda não confirmada
+  let pendente = null, faltaConfirmar = 0, jogadaPendente = 0; // online: jogada feita e ainda não confirmada
   let hoverK = null, cartaoHover = null, focoFim = false;
   const pecas = new Map();
   // online: quem criou a sala roda os bots e manda as jogadas deles
@@ -580,7 +580,9 @@
       tremer(k); som('erro'); atualizarHUD();
       return;
     }
-    sel = { tipo: 'peca', k, movs, leva: movs.some(m => m.leva !== undefined) };
+    const pk = estado.cel.get(k), tp = pk[pk.length - 1].t;
+    const carrega = pk.length === 1 && (tp === 'R' || (tp === 'M' && R.VIZ.some(d => { const q = R.topo(estado, k + d); return q && q.t === 'R'; })));
+    sel = { tipo: 'peca', k, movs, leva: movs.some(m => m.leva !== undefined), carrega };
     alvos = new Map();
     for (const m of movs) {
       if (m.leva === undefined) alvos.set(m.para, { tipo: 'mover', de: k, para: m.para });
@@ -619,6 +621,15 @@
   }
   const podeJogar = () => jogoAtivo && !ocupado && estado.fim === null && !travado();
 
+  const MOTIVO_LEVA = {
+    pilha: 'O Tatuzinho só leva peça sozinha no chão, sem nada em cima.',
+    morto: 'Peça morta não pode ser levada.',
+    gravidade: 'Essa peça está segura por uma Minhoca e não pode ser levada.',
+    acabou: 'Essa peça se mexeu na última jogada (de quem jogou logo antes de você). Só dá para levar a partir da próxima.',
+    levou: 'O seu time levou essa peça com o Tatuzinho na jogada passada do time. Não pode levar de novo em seguida.',
+    ponte: 'Se essa peça sair, a mesa se parte em duas.',
+    semEspaco: 'Não tem espaço vazio em volta do Tatuzinho para deixar a peça.'
+  };
   function clique(x, y) {
     const h = apontar(x, y);
     // online: clicar de novo na peça jogada confirma
@@ -635,6 +646,11 @@
     }
     if (h && h.peca) {
       if (sel && sel.tipo === 'peca' && sel.k === h.k) { limparSelecao(); return; }
+      // Tatuzinho escolhido e a vizinha não pode ser levada: explica por quê (clicar de novo escolhe a peça)
+      if (sel && sel.tipo === 'peca' && sel.carrega && R.VIZ.indexOf(h.k - sel.k) >= 0 && sel.avisou !== h.k) {
+        const m = R.motivoNaoLeva(estado, sel.k, h.k);
+        if (m) { sel.avisou = h.k; avisar(MOTIVO_LEVA[m]); tremer(h.k); som('erro'); return; }
+      }
       const p = R.topo(estado, h.k);
       if (R.dono(estado, p) === estado.vez) { selecionarPeca(h.k); return; }
       limparSelecao();
@@ -912,6 +928,7 @@
   async function jogar(a) {
     const id = partida;
     historico.push(foto());
+    jogadaPendente = estado.jogada;
     await executar(a);
     if (id !== partida) return;
     // online: a jogada só vai para o outro jogador depois de confirmar
@@ -954,9 +971,13 @@
     passes = 0;
     if (remoto()) {
       ocupado = true; atualizarHUD();
-      if (!filaRemota.length) await new Promise(res => { esperandoRemoto = res; });
-      if (id !== partida) return;
-      await executar(filaRemota.shift());
+      let a = null;
+      while (!a) {
+        if (!filaRemota.length) await new Promise(res => { esperandoRemoto = res; });
+        if (id !== partida) return;
+        a = conferir(filaRemota.shift());
+      }
+      await executar(a);
       if (id === partida) proximoTurno();
       return;
     }
@@ -968,7 +989,10 @@
       if (id !== partida || !a) return;
       await espera(0.55 - (performance.now() - t0) / 1000);
       if (id !== partida) return;
-      if (online()) enviar({ t: 'acao', a });
+      if (online()) {
+        const k = enviar({ t: 'acao', a: Object.assign({}, a, { j: estado.jogada }) });
+        if (k) fecharTurno(R.assento(estado), horaChave(k));
+      }
       await executar(a);
       if (id === partida) proximoTurno();
       return;
@@ -1050,17 +1074,21 @@
       R.aplicar(estado, R.acoes(estado)[0]);
     }
     if (estado.fim !== null) return;
+    a = conferir(a && a.a ? a : { a, t: 0 });
+    if (!a) return;
+    if (a.tipo === 'tempo') perdeuTempo = estado.vez;
     R.aplicar(estado, a);
     const s = R.assinatura(estado), n = (vistas.get(s) || 0) + 1;
     vistas.set(s, n);
     if (n >= 3 && estado.fim === null) { estado.fim = R.EMPATE; motivoEmpate = 'A mesma posição se repetiu 3 vezes.'; }
   }
 
-  function iniciar(refazer) {
+  function iniciar(refazer, hora) {
     partida++;
     estado = R.novoEstado(cfg.jogo, cfg.lados, cfg.pecas);
     montarMaos();
     zerarRelogios();
+    relBase = hora || agoraServidor(); tempoAvisado = -1;
     historico = []; vistas = new Map(); passes = 0; motivoEmpate = '';
     if (Array.isArray(refazer)) for (const a of refazer) refazerJogada(a);
     filaRemota.length = 0; esperandoRemoto = null; pendente = null;
@@ -1159,7 +1187,11 @@
   });
   $('#bVoltarSala').addEventListener('click', () => { som('sel'); voltarSala(); });
   $('#bDesfazer').addEventListener('click', desfazerJogada);
-  $('#bDeNovo').addEventListener('click', () => { if (online()) enviar({ t: 'novo' }); iniciar(); });
+  $('#bDeNovo').addEventListener('click', () => {
+    if (!online()) { iniciar(); return; }
+    const k = enviar({ t: 'novo' });
+    iniciar(null, k ? horaChave(k) : 0);
+  });
   $('#bVerMesa').addEventListener('click', () => fechar('#mFim'));
   $('#bFimMenu').addEventListener('click', () => { fechar('#mFim'); abrir('#mInicio'); });
   const NOME_SOM = { tudo: 'Som: com música', efeitos: 'Som: sem música', nada: 'Som: desligado' };
@@ -1225,8 +1257,16 @@
   function confirmarJogada() {
     clearInterval(relogioConfirmar);
     if (!pendente || !online()) return;
+    // sem internet a jogada espera (senão chegaria atrasada e fora de ordem)
+    if (ON.conectado === false) {
+      if (faltaConfirmar !== -1) { faltaConfirmar = -1; avisar('Sem internet: a jogada vai quando a conexão voltar.'); }
+      relogioConfirmar = setTimeout(confirmarJogada, 1000);
+      return;
+    }
+    if (cfg.tempo && agoraServidor() > prazoDe(cfg.lado)) { tempoEsgotado(); return; }
     levantar(casaPendente(), false);
-    enviar({ t: 'acao', a: pendente });
+    const k = enviar({ t: 'acao', a: Object.assign({}, pendente, { j: jogadaPendente }) });
+    if (k) fecharTurno(cfg.lado, horaChave(k));
     pendente = null;
     som('sel');
     proximoTurno();
@@ -1234,11 +1274,7 @@
   function voltarJogada() {
     clearInterval(relogioConfirmar);
     if (!pendente || !historico.length) return;
-    levantar(casaPendente(), false);
-    pendente = null;
-    const f = historico.pop();
-    estado = f.estado; vistas = f.vistas; passes = f.passes;
-    sincronizar();
+    desfazerPendente();
     proximoTurno();
   }
   $('#bVoltarJogada').addEventListener('click', voltarJogada);
@@ -1259,6 +1295,9 @@
       await carregarScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
       await carregarScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js');
       db = firebase.initializeApp({ databaseURL: BANCO }).database();
+      // diferença do relógio do aparelho para o do servidor, e se a internet está ligada
+      db.ref('.info/serverTimeOffset').on('value', s => { ON.offset = s.val() || 0; });
+      db.ref('.info/connected').on('value', s => { ON.conectado = s.val() === true; });
       limparCanaisVelhos();
       return db;
     })().catch(err => { abrindo = null; throw err; });
@@ -1348,7 +1387,12 @@
   // ouvintes que só valem durante a partida (saem quando todos voltam para a sala)
   function vigiar(ref, ev, fn) { ouvir(ref, ev, fn); ON.vigias.push([ref, ev, fn]); }
   // toda mensagem leva quem mandou (de), para cada um ignorar as próprias
-  function enviar(msg) { if (ON.ref) ON.ref.child('msgs').push({ d: ON.lado, m: JSON.stringify(Object.assign({ de: ON.id }, msg)) }).catch(() => {}); }
+  function enviar(msg) {
+    if (!ON.ref) return null;
+    const r = ON.ref.child('msgs').push({ d: ON.lado, m: JSON.stringify(Object.assign({ de: ON.id }, msg)) });
+    r.catch(() => {});
+    return r.key;
+  }
   function sairOnline() {
     ON.sessao++;
     clearTimeout(ON.prazo);
@@ -1385,7 +1429,7 @@
       try { msg = JSON.parse(v.m); } catch (err) { return; }
       // as minhas mensagens voltam para mim: ignora
       if (msg && msg.de === ON.id) return;
-      receber(msg);
+      receber(msg, s.key);
     });
   }
   // na partida: pres/N = jogador N conectado (some se a aba fechar, volta depois de uma queda)
@@ -1426,7 +1470,7 @@
   }
   const NOME_JOGO = { duelo: 'Duelo', duplas: 'Duplas', todos: 'Todos contra Todos' };
   const vagasDe = (jogo, lados) => (jogo === 'duplas' ? 4 : jogo === 'todos' ? (lados === 3 ? 3 : 4) : 2);
-  function comecarPartida(jogo, lados, ids, pecas, nomes) {
+  function comecarPartida(jogo, lados, ids, pecas, nomes, hora) {
     clearTimeout(ON.prazo);
     ON.jogando = true; ON.jogadores = ids;
     if (nomes) ON.nomes = nomes;
@@ -1434,7 +1478,7 @@
     cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: ON.lado, pecas: pecas || 'todas', tempo: ON.tempo || 0 };
     salvarRetomar();
     vigiarJogadores(ids.length);
-    iniciar();
+    iniciar(null, hora);
   }
   // quem criou a sala manda a lista para todos; a partida só começa quando ele clicar em Iniciar
   function atualizarEspera() {
@@ -1460,10 +1504,10 @@
     const lados = ON.jogo === 'todos' ? ids.length : ON.lados;
     tirarSala();
     const nomes = soDe(ON.nomes, ids);
-    enviar({ t: 'inicio', ids, jogo: ON.jogo, lados, pecas: ON.pecas, nomes, bots: ON.bots, tempo: ON.tempo });
+    const k = enviar({ t: 'inicio', ids, jogo: ON.jogo, lados, pecas: ON.pecas, nomes, bots: ON.bots, tempo: ON.tempo });
     ON.lado = ids.indexOf(ON.id);
     ligarPresenca();
-    comecarPartida(ON.jogo, lados, ids, ON.pecas, nomes);
+    comecarPartida(ON.jogo, lados, ids, ON.pecas, nomes, k ? horaChave(k) : 0);
   }
   // ----- tela da sala: jogadores, pronto e iniciar -----
   function desenharSala() {
@@ -1696,7 +1740,8 @@
   }
   $('#bTrocarNome').addEventListener('click', trocarNick);
   $('#salaApelido').addEventListener('keydown', ev => { if (ev.key === 'Enter') { trocarNick(); ev.target.blur(); } });
-  function receber(msg) {
+  function receber(msg, chave) {
+    const hora = chave ? horaChave(chave) : 0;
     if (!msg || typeof msg !== 'object') return;
     if (ON.host && msg.t === 'entrar') {
       if (ON.jogadores.indexOf(msg.id) >= 0) return;
@@ -1738,18 +1783,21 @@
         ON.lado = msg.ids.indexOf(ON.id);
         ON.bots = msg.bots || {}; ON.tempo = msg.tempo || 0; ON.hostId = msg.de;
         ligarPresenca();
-        comecarPartida(msg.jogo || 'duelo', msg.lados || 2, msg.ids, msg.pecas, msg.nomes);
+        comecarPartida(msg.jogo || 'duelo', msg.lados || 2, msg.ids, msg.pecas, msg.nomes, hora);
       } else if (msg.t === 'inicio' || (msg.t === 'ocupada' && msg.id === ON.id)) {
         sairOnline();
         abrir('#mInicio');
         statusOnline('Essa sala já está cheia ou a partida já começou.');
       }
     } else if (!ON.jogando) return;
-    else if (msg.t === 'novo') { fechar('#mFim'); iniciar(); }
+    else if (msg.t === 'novo') { fechar('#mFim'); iniciar(null, hora); }
     else if (msg.t === 'lobby' && msg.de === ON.hostId) entrarLobby();
     else if (msg.t === 'saiu') avisar(nomeAssento(msg.s) + ' saiu da partida.');
     else if (msg.t === 'acao' && msg.a) {
-      filaRemota.push(msg.a);
+      const item = { a: msg.a, t: hora };
+      // o meu tempo acabou e outro jogador avisou antes de mim
+      if (msg.a.tipo === 'tempo' && (pendente || (!ocupado && R.assento(estado) === cfg.lado))) { tempoRecebido(item); return; }
+      filaRemota.push(item);
       if (esperandoRemoto) { const f = esperandoRemoto; esperandoRemoto = null; f(); }
     }
   }
@@ -1880,20 +1928,20 @@
     let ultima = null;
     snap.forEach(s => {
       ultima = s.key;
-      try { const m = JSON.parse(s.val().m); if (m) msgs.push(m); } catch (err) { /* mensagem estragada */ }
+      try { const m = JSON.parse(s.val().m); if (m) { m.chave = s.key; msgs.push(m); } } catch (err) { /* mensagem estragada */ }
     });
     let ini = -1;
     let sala = -1;
     msgs.forEach((m, i) => { if (m.t === 'inicio' || m.t === 'novo') ini = i; if (m.t === 'lobby') sala = i; });
     if (ini < 0 || sala > ini) { apagarRetomar(); statusOnline('Essa partida não existe mais.'); return; }
-    const acoes = msgs.slice(ini + 1).filter(m => m.t === 'acao' && m.a).map(m => m.a);
+    const acoes = msgs.slice(ini + 1).filter(m => m.t === 'acao' && m.a).map(m => ({ a: m.a, t: horaChave(m.chave) }));
     const inicio = msgs.filter(m => m.t === 'inicio').pop() || {};
     const jogo = inicio.jogo || r.jogo || 'duelo', lados = inicio.lados || r.lados || 2, ids = inicio.ids || [];
     ON.ref = db.ref('partidas/' + r.canal); ON.canal = r.canal; ON.lado = r.lado; ON.id = r.id; ON.host = !!r.host;
     ON.codigo = r.codigo; ON.jogando = true; ON.jogadores = ids; ON.nomes = inicio.nomes || {}; ON.bots = inicio.bots || {};
     cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: r.lado, pecas: inicio.pecas || r.pecas || 'todas', tempo: inicio.tempo || 0 };
     ON.hostId = inicio.de;
-    iniciar(acoes);
+    iniciar(acoes, horaChave(msgs[ini].chave));
     ouvirMsgs(ultima);
     ligarPresenca();
     if (ON.host) ligarHost();
@@ -1934,27 +1982,102 @@
     if (el.textContent !== txt) { el.textContent = txt; el.classList.toggle('pouco', ms !== null && ms < 20000); return true; }
     return false;
   }
+  // online: a chave de cada mensagem traz a hora do servidor. Todos contam o tempo pelas mesmas horas,
+  // então o relógio é igual para todos e continua correndo com o jogador fora ou desconectado
+  const LETRAS_CHAVE = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+  function horaChave(k) { let t = 0; for (let i = 0; i < 8; i++) t = t * 64 + LETRAS_CHAVE.indexOf(k.charAt(i)); return t; }
+  const agoraServidor = () => Date.now() + (ON.offset || 0);
+  const FOLGA = 2000; // cada vez ganha 2 s de cortesia (animação e internet)
+  let relBase = 0, tempoAvisado = -1;
+  const prazoDe = s => relBase + FOLGA + tempos[s];
+  // com jogada esperando confirmação, o relógio ainda é o meu
+  const assentoRelogio = () => (pendente ? cfg.lado : R.assento(estado));
+  function fecharTurno(s, t) {
+    if (temRelogio(s)) tempos[s] = Math.max(0, tempos[s] - Math.max(0, t - relBase - FOLGA));
+    relBase = t;
+  }
+  // confere uma jogada que chegou (ou que está sendo refeita) com a vez e o relógio; null = ignorar
+  function conferir(item) {
+    let a = item.a;
+    if (a.j !== undefined && a.j !== estado.jogada) return null; // repetida ou atrasada
+    if (!online() || !item.t) return a;
+    const s = R.assento(estado);
+    if (temRelogio(s)) {
+      const prazo = prazoDe(s);
+      if (a.tipo === 'tempo') { if (item.t < prazo - 800) return null; }
+      else if (item.t > prazo) a = { tipo: 'tempo', j: estado.jogada }; // chegou depois do tempo acabar
+    } else if (a.tipo === 'tempo') return null;
+    fecharTurno(s, item.t);
+    return a;
+  }
+  function restante(s) {
+    if (online() && jogoAtivo && estado.fim === null && s === assentoRelogio()) return Math.max(0, tempos[s] - Math.max(0, agoraServidor() - relBase - FOLGA));
+    return tempos[s];
+  }
   function andarRelogio(agora) {
     const dt = relAntes === null ? 0 : Math.max(0, agora - relAntes);
     relAntes = agora;
     const ativo = cfg.tempo && jogoAtivo && estado.fim === null;
-    const s = ativo ? R.assento(estado) : -1;
-    if (ativo && temRelogio(s) && !animando && !pendente && !pausado() && tempos[s] > 0) {
-      tempos[s] = Math.max(0, tempos[s] - dt);
-      if (tempos[s] === 0 && relogioMeu(s) && !ocupado) tempoEsgotado();
+    const s = ativo ? assentoRelogio() : -1;
+    if (ativo && temRelogio(s)) {
+      if (online()) vigiarPrazo(s);
+      else if (!animando && !pausado() && tempos[s] > 0) {
+        tempos[s] = Math.max(0, tempos[s] - dt);
+        if (tempos[s] === 0 && relogioMeu(s) && !ocupado) tempoEsgotado();
+      }
     }
-    const mudou = escreverRelogio($('#vezTempo'), ativo && temRelogio(s) ? tempos[s] : null);
-    if (mudou && ativo && relogioMeu(s) && tempos[s] > 0 && tempos[s] <= 10000 && !ocupado) som('tique');
+    const rs = ativo && temRelogio(s) ? restante(s) : null;
+    const mudou = escreverRelogio($('#vezTempo'), rs);
+    if (mudou && rs !== null && relogioMeu(s) && rs > 0 && rs <= 10000) som('tique');
     // nas reservas (em duplas a reserva é do time, então fica só no topo)
     for (let c = 0; c < estado.n; c++) {
       const el = $('#mao' + c + ' .rel');
-      if (el) escreverRelogio(el, cfg.tempo && jogoAtivo && !duplas() && temRelogio(c) ? tempos[c] : null);
+      if (el) escreverRelogio(el, cfg.tempo && jogoAtivo && !duplas() && temRelogio(c) ? restante(c) : null);
     }
   }
+  // online: zerou o tempo de alguém, a jogada "acabou o tempo" vai para todos
+  function vigiarPrazo(s) {
+    const passou = agoraServidor() - prazoDe(s);
+    if (passou < 0 || tempoAvisado === estado.jogada) return;
+    if (s === cfg.lado) { if (pendente || !ocupado) tempoEsgotado(); return; }
+    // de outro jogador (mesmo fora da partida): quem criou avisa logo, os outros esperam um pouco
+    const espera = ON.host ? 1500 : 3500 + Math.max(0, cfg.lado) * 800;
+    if (passou < espera || !remoto() || !esperandoRemoto) return;
+    tempoAvisado = estado.jogada;
+    const a = { tipo: 'tempo', j: estado.jogada };
+    const k = enviar({ t: 'acao', a });
+    filaRemota.push({ a, t: k ? horaChave(k) : agoraServidor() });
+    const f = esperandoRemoto; esperandoRemoto = null; f();
+  }
+  function desfazerPendente() {
+    clearInterval(relogioConfirmar);
+    levantar(casaPendente(), false);
+    pendente = null;
+    const f = historico.pop();
+    estado = f.estado; vistas = f.vistas; passes = f.passes;
+    sincronizar();
+  }
   async function tempoEsgotado() {
-    const id = partida, a = { tipo: 'tempo' };
+    const id = partida;
+    if (pendente) desfazerPendente();
     limparSelecao();
-    if (online()) enviar({ t: 'acao', a });
+    const a = { tipo: 'tempo', j: estado.jogada };
+    tempoAvisado = estado.jogada;
+    if (online()) { const k = enviar({ t: 'acao', a }); fecharTurno(R.assento(estado), k ? horaChave(k) : agoraServidor()); }
+    historico.push(foto());
+    await executar(a);
+    if (id === partida) proximoTurno();
+  }
+  // outro jogador avisou que o meu tempo acabou
+  async function tempoRecebido(item) {
+    const id = partida, base = pendente ? jogadaPendente : estado.jogada;
+    if (item.a.j !== undefined && item.a.j !== base) return;
+    if (item.t && item.t < prazoDe(cfg.lado) - 800) return;
+    if (pendente) desfazerPendente();
+    const a = conferir(item);
+    if (!a) return;
+    tempoAvisado = estado.jogada;
+    limparSelecao();
     historico.push(foto());
     await executar(a);
     if (id === partida) proximoTurno();
