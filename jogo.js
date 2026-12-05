@@ -331,7 +331,7 @@
   const nomeLado = c => (duplas() ? 'Time ' : '') + JOG[c].nome;
   const corAssento = s => (duplas() ? JOG[s % 2].nome + ' ' + (s < 2 ? 1 : 2) : JOG[s].nome);
   // online: usa o nome que cada jogador escolheu
-  const nomeAssento = s => (online() && ON.nomes[ON.jogadores[s]]) || corAssento(s);
+  const nomeAssento = s => (online() ? ON.nomes[ON.jogadores[s]] : cfg.modo === 'cpu' && s === cfg.lado ? limparNome($('#onApelido').value) : '') || corAssento(s);
   const obrigaSol = () => R.solObrigatorio(estado, estado.vez);
 
   const pos = (k, nivel) => {
@@ -1092,6 +1092,7 @@
     $('#gLados').classList.toggle('oculto-b', menu.jogo !== 'todos');
     $('#gNivel').classList.toggle('off', menu.modo === '2p' || menu.modo === 'online');
     $('#gOnline').classList.toggle('oculto-b', menu.modo !== 'online');
+    $('#gApelido').classList.toggle('oculto-b', menu.modo === '2p' || menu.modo === 'demo');
     if (menu.modo === 'online') ouvirSalas(); else pararSalas();
     $('#gLado').classList.toggle('off', menu.modo !== 'cpu');
     $('#gNivel').classList.toggle('oculto-b', menu.modo === 'online');
@@ -1447,6 +1448,7 @@
     else if (naoProntos) dica = naoProntos > 1 ? 'Esperando ' + naoProntos + ' jogadores ficarem prontos.' : 'Esperando 1 jogador ficar pronto.';
     else dica = ON.host ? 'Todos prontos! Pode iniciar a partida.' : 'Todos prontos! Esperando o anfitrião iniciar.';
     $('#salaDica').textContent = dica;
+    if (document.activeElement !== $('#salaApelido')) $('#salaApelido').value = ON.nomes[ON.id] || '';
     const bI = $('#bIniciar'), bP = $('#bPronto');
     bI.classList.toggle('oculto-b', !ON.host);
     bI.disabled = faltam > 0 || naoProntos > 0;
@@ -1472,7 +1474,24 @@
     if (navigator.clipboard) navigator.clipboard.writeText(el.value).then(ok, () => {}); else { document.execCommand('copy'); ok(); }
   });
   try { $('#onApelido').value = localStorage.getItem('hexastra.nome') || ''; } catch (err) { /* sem armazenamento */ }
-  $('#onApelido').addEventListener('change', () => { try { localStorage.setItem('hexastra.nome', meuNome()); } catch (err) { /* sem armazenamento */ } });
+  function salvarNick() {
+    try { localStorage.setItem('hexastra.nome', limparNome($('#onApelido').value)); } catch (err) { /* sem armazenamento */ }
+    if (jogoAtivo) atualizarHUD();
+  }
+  $('#onApelido').addEventListener('input', salvarNick);
+  // trocar o nick dentro da sala: o anfitrião repassa para todos
+  function trocarNick() {
+    const nome = limparNome($('#salaApelido').value);
+    if (!nome || !ON.ref || ON.jogando) return;
+    $('#onApelido').value = nome; salvarNick();
+    ON.nomes[ON.id] = nome;
+    som('sel');
+    if (ON.host) atualizarEspera(); else { enviar({ t: 'nome', id: ON.id, nome }); desenharSala(); }
+    $('#bTrocarNome').textContent = 'Trocado!';
+    setTimeout(() => { $('#bTrocarNome').textContent = 'Trocar nick'; }, 1200);
+  }
+  $('#bTrocarNome').addEventListener('click', trocarNick);
+  $('#salaApelido').addEventListener('keydown', ev => { if (ev.key === 'Enter') { trocarNick(); ev.target.blur(); } });
   function receber(msg) {
     if (!msg || typeof msg !== 'object') return;
     if (ON.host && msg.t === 'entrar') {
@@ -1481,6 +1500,10 @@
       ON.jogadores.push(msg.id);
       ON.nomes[msg.id] = limparNome(msg.nome) || 'Jogador ' + ON.jogadores.length;
       som('entrou');
+      atualizarEspera();
+    } else if (ON.host && msg.t === 'nome' && !ON.jogando) {
+      if (ON.jogadores.indexOf(msg.id) < 1) return;
+      ON.nomes[msg.id] = limparNome(msg.nome) || ON.nomes[msg.id];
       atualizarEspera();
     } else if (ON.host && msg.t === 'pronto' && !ON.jogando) {
       if (ON.jogadores.indexOf(msg.id) < 1) return;

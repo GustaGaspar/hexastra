@@ -245,11 +245,11 @@
     <div class="grupo" id="gPecas"><label>Peças</label>
       <div class="seg" id="segPecas"><button data-v="todas" class="on">Todas</button><button data-v="oficiais">Sem fanmade</button><button data-v="basico">Sem expansões</button></div>
       <p class="sub" id="dicaPecas" style="margin:8px 0 0;font-size:12.5px;text-align:left"></p></div>
+    <div class="grupo" id="gApelido"><label>Seu nick</label>
+      <div class="campos"><input id="onApelido" maxlength="16" placeholder="Como vão te chamar na vez" aria-label="Seu nick"></div></div>
     <div class="grupo"><label>Quem joga</label>
       <div class="seg" id="segModo"><button data-v="cpu" class="on">Contra o computador</button><button data-v="2p">Todos na mesma tela</button><button data-v="online">Online</button><button data-v="demo">Assistir</button></div></div>
     <div class="grupo oculto-b" id="gOnline">
-      <label>Seu nome</label>
-      <div class="campos"><input id="onApelido" maxlength="16" placeholder="Como os outros vão te ver" aria-label="Seu nome"></div>
       <div class="cartao-sala"><label>Criar sala</label>
       <div class="resumo" id="resumoSala"></div>
       <div class="campos"><input id="onNome" maxlength="24" placeholder="Nome da sala" aria-label="Nome da sala"><input id="onSenha" maxlength="20" type="password" placeholder="Senha (opcional)" aria-label="Senha da sala"></div>
@@ -278,6 +278,7 @@
     <h2 id="salaNome">Sala</h2>
     <div class="resumo" id="salaInfo"></div>
     <div class="vagas" id="salaLista"></div>
+    <div class="seg" style="margin-top:12px"><input id="salaApelido" maxlength="16" placeholder="Seu nick" aria-label="Seu nick" style="flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font:inherit;font-size:14px;padding:0 8px"><button id="bTrocarNome" style="flex:0 0 auto">Trocar nick</button></div>
     <p class="sub" id="salaDica" style="text-align:left;margin:12px 0 0"></p>
     <div class="seg" style="margin-top:12px"><input id="salaLink" readonly aria-label="Link da sala" style="flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font:inherit;font-size:12.5px;padding:0 8px"><button id="bCopiarSala" style="flex:0 0 auto">Copiar link</button></div>
     <div class="linhaB">
@@ -338,13 +339,13 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=22"></script>
-<script src="lib/three.min.js?v=22"></script>
-<script src="desenhos.js?v=22"></script>
-<script src="fundos.js?v=22"></script>
-<script src="sons.js?v=22"></script>
-<script src="regras.js?v=22"></script>
-<script src="ia.js?v=22"></script>
-<script src="jogo.js?v=22"></script>
+<script src="config.js?v=23"></script>
+<script src="lib/three.min.js?v=23"></script>
+<script src="desenhos.js?v=23"></script>
+<script src="fundos.js?v=23"></script>
+<script src="sons.js?v=23"></script>
+<script src="regras.js?v=23"></script>
+<script src="ia.js?v=23"></script>
+<script src="jogo.js?v=23"></script>
 </body>
 </html>
