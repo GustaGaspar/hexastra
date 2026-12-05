@@ -34,7 +34,7 @@
     return {
       modo, n, pecas: CONJUNTOS[pecas] ? pecas : 'todas', cel: new Map(), mao,
       sois: mao.map(() => []), vivo: mao.map(() => true), feitas: mao.map(() => 0), postas: mao.map(() => 0),
-      vez: 0, jogada: 0, fim: null, seq: 1, ult: null, levou: new Array(n).fill(null)
+      vez: 0, jogada: 0, fim: null, seq: 1, ult: null
     };
   }
 
@@ -44,7 +44,7 @@
     return {
       modo: e.modo, n: e.n, pecas: e.pecas, cel, mao: e.mao.map(m => Object.assign({}, m)),
       sois: e.sois.map(s => s.slice()), vivo: e.vivo.slice(), feitas: e.feitas.slice(), postas: e.postas.slice(),
-      vez: e.vez, jogada: e.jogada, fim: e.fim, seq: e.seq, ult: e.ult, levou: e.levou.slice()
+      vez: e.vez, jogada: e.jogada, fim: e.fim, seq: e.seq, ult: e.ult
     };
   }
 
@@ -118,6 +118,16 @@
     return oc(a + VIZ[(i + 5) % 6]) !== oc(a + VIZ[(i + 1) % 6]);
   }
 
+  // portão alto: indo de a (no nível na) para b (no nível nb), passa entre os dois vizinhos comuns;
+  // trava se os dois forem pilhas pelo menos da altura do nível mais alto da passagem. h = altura de cada casa
+  function portao(a, b, na, nb, h) {
+    const d = b - a;
+    let i = 0;
+    while (VIZ[i] !== d) i++;
+    return Math.min(h(a + VIZ[(i + 5) % 6]), h(a + VIZ[(i + 1) % 6])) >= Math.max(na, nb);
+  }
+  const altura = (e, x) => { const p = e.cel.get(x); return p ? p.length : 0; };
+
   // colocar a 1ª peça de c em n deixa algum outro jogador (ainda sem {S} na mesa) sem onde colocar?
   function prendeAlguem(e, c, n) {
     e.cel.set(n, [{ c, t: 'F', id: -1 }]);
@@ -162,16 +172,26 @@
     return res;
   }
 
+  // Minhoca descoberta, ou Mosquito no chão encostado numa Minhoca na vez do dono dele (só na vez dele ele copia a passiva)
+  function ehMinhoca(e, x) {
+    const p = e.cel.get(x);
+    if (!p) return false;
+    const t = p[p.length - 1];
+    if (t.t === 'B') return true;
+    if (t.t !== 'M' || p.length > 1 || dono(e, t) !== e.vez) return false;
+    for (let i = 0; i < 6; i++) { const q = topo(e, x + VIZ[i]); if (q && q.t === 'B') return true; }
+    return false;
+  }
   // duas Minhocas encostadas perdem o nó
   function minhocaAnulada(e, k) {
-    for (let i = 0; i < 6; i++) { const t = topo(e, k + VIZ[i]); if (t && t.t === 'B') return true; }
+    for (let i = 0; i < 6; i++) if (ehMinhoca(e, k + VIZ[i])) return true;
     return false;
   }
   // Minhoca rival encostada (e descoberta) segura a peça
   function presoGravidade(e, k, d) {
     for (let i = 0; i < 6; i++) {
       const t = topo(e, k + VIZ[i]);
-      if (!t || t.t !== 'B' || minhocaAnulada(e, k + VIZ[i])) continue;
+      if (!ehMinhoca(e, k + VIZ[i]) || minhocaAnulada(e, k + VIZ[i])) continue;
       const dt = dono(e, t);
       if (dt !== NEUTRO && dt !== d) return true;
     }
@@ -218,14 +238,14 @@
       if (dq === NEUTRO || (q.t !== 'S' && presoGravidade(e, x, dq))) continue;
       // não pega a peça que se moveu na jogada anterior
       if (e.ult && e.ult.id === q.id) continue;
-      // nem a que ele mesmo levou na jogada anterior (sem vai e volta)
-      const lado = dono(e, topo(e, k));
-      if (lado !== NEUTRO && e.levou[lado] === q.id) continue;
       // a mesa não pode partir quando a peça sai
       if (!inteiroSem(e, x, x)) continue;
+      // a peça passa por cima dele (nível 2): duas pilhas altas dos lados travam a passagem
+      const h = z => (z === x ? 0 : altura(e, z)), hk = altura(e, k) + 1;
+      if (portao(x, k, 1, hk, h)) continue;
       for (let j = 0; j < 6; j++) {
         const y = k + VIZ[j];
-        if (y !== x && !cel.has(y)) add({ para: k, leva: x, poe: y });
+        if (y !== x && !cel.has(y) && !portao(k, y, hk, 1, h)) add({ para: k, leva: x, poe: y });
       }
     }
   }
@@ -244,12 +264,16 @@
         }
         if (t === 'R' && !alto) carregar(e, k, add);
         break;
-      case 'C':
+      case 'C': {
+        const hk = altura(e, k), h = x => (x === k ? hk - 1 : altura(e, x));
         for (let i = 0; i < 6; i++) {
           const n = k + VIZ[i];
-          if (cel.has(n) || alto || desliza(k, n, oc)) add({ para: n });
+          // no chão para o chão: fresta normal; subindo, descendo ou por cima: portão alto
+          if (!cel.has(n) && !alto) { if (desliza(k, n, oc)) add({ para: n }); }
+          else if (!portao(k, n, hk, h(n) + 1, h)) add({ para: n });
         }
         break;
+      }
       case 'L':
         for (let i = 0; i < 6; i++) {
           const n = k + 2 * VIZ[i];
@@ -290,21 +314,23 @@
         andar(k);
         break;
       }
-      case 'J':
-        // 2 passos por cima das peças e 1 descendo
+      case 'J': {
+        // 2 passos por cima das peças e 1 descendo (cada passo respeita o portão alto)
+        const hk = altura(e, k), h = x => (x === k ? hk - 1 : altura(e, x));
         for (let i = 0; i < 6; i++) {
           const a = k + VIZ[i];
-          if (!cel.has(a)) continue;
+          if (!cel.has(a) || portao(k, a, hk, h(a) + 1, h)) continue;
           for (let j = 0; j < 6; j++) {
             const b = a + VIZ[j];
-            if (b === k || !cel.has(b)) continue;
+            if (b === k || !cel.has(b) || portao(a, b, h(a) + 1, h(b) + 1, h)) continue;
             for (let m = 0; m < 6; m++) {
               const c = b + VIZ[m];
-              if (c !== k && !cel.has(c)) add({ para: c });
+              if (c !== k && !cel.has(c) && !portao(b, c, h(b) + 1, 1, h)) add({ para: c });
             }
           }
         }
         break;
+      }
     }
   }
 
@@ -317,12 +343,15 @@
     if (dq === NEUTRO) res.push('morto');
     else if (px.length === 1 && q.t !== 'S' && presoGravidade(e, x, dq)) res.push('gravidade');
     if (e.ult && e.ult.id === q.id) res.push('acabou');
-    const lado = dono(e, topo(e, k));
-    if (lado !== NEUTRO && e.levou[lado] === q.id) res.push('levou');
     if (px.length === 1 && !inteiroSem(e, x, x)) res.push('ponte');
-    let vaga = false;
-    for (let j = 0; j < 6; j++) { const y = k + VIZ[j]; if (y !== x && !cel.has(y)) vaga = true; }
+    const h = z => (z === x ? 0 : altura(e, z)), hk = altura(e, k) + 1;
+    let vaga = false, livre = false;
+    for (let j = 0; j < 6; j++) {
+      const y = k + VIZ[j];
+      if (y !== x && !cel.has(y)) { vaga = true; if (!portao(k, y, hk, 1, h)) livre = true; }
+    }
     if (!vaga) res.push('semEspaco');
+    else if (portao(x, k, 1, hk, h) || !livre) res.push('portao');
     return res;
   }
   const motivoNaoLeva = (e, k, x) => motivosNaoLeva(e, k, x)[0] || null;
@@ -433,9 +462,8 @@
 
   function aplicar(e, a) {
     const c = e.vez;
-    const u = { a, fim: e.fim, seq: e.seq, vez: c, vivo: null, ult: e.ult, levou: e.levou[c] };
+    const u = { a, fim: e.fim, seq: e.seq, vez: c, vivo: null, ult: e.ult };
     e.ult = null;
-    e.levou[c] = null;
     if (a.tipo === 'por') {
       e.mao[c][a.t]--; e.postas[c]++;
       e.cel.set(a.para, [{ c, t: a.t, id: e.seq++ }]);
@@ -445,8 +473,6 @@
       if (a.leva !== undefined) passar(e, a.leva, a.poe);
       // guarda quem se moveu (colocar não conta)
       e.ult = a.leva !== undefined ? { id: topo(e, a.poe).id, tatu: true } : { id: topo(e, a.para).id, tatu: false };
-      // peça levada pelo Tatuzinho: o mesmo lado não pode levá-la de novo na jogada seguinte
-      if (a.leva !== undefined) e.levou[c] = e.ult.id;
     }
     e.feitas[c]++; e.jogada++;
     if (a.tipo === 'tempo') {
@@ -482,7 +508,7 @@
 
   function desfazer(e, u) {
     const a = u.a, c = u.vez;
-    e.vez = c; e.jogada--; e.feitas[c]--; e.fim = u.fim; e.seq = u.seq; e.ult = u.ult; e.levou[c] = u.levou;
+    e.vez = c; e.jogada--; e.feitas[c]--; e.fim = u.fim; e.seq = u.seq; e.ult = u.ult;
     if (u.vivo) e.vivo = u.vivo;
     if (a.tipo === 'por') {
       e.cel.delete(a.para); e.mao[c][a.t]++; e.postas[c]--;

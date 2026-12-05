@@ -176,17 +176,38 @@ function conectado(e) {
   ok(R.motivoNaoLeva(e, K(1, 0), K(0, 0)) === 'acabou', 'motivoNaoLeva continua dando o primeiro');
 }
 
-// ---------- Tatuzinho não leva de novo a mesma peça ----------
+// ---------- Tatuzinho pode levar de novo a peça que levou antes ----------
 {
   const e = montar([[-1, 0, 'bS'], [0, 0, 'aS'], [1, 0, 'aR'], [0, 1, 'bF'], [-2, 0, 'bG']], 0);
-  const t = R.movimentos(e, K(1, 0)).find(m => m.leva === K(0, 1));
+  const t = R.movimentos(e, K(1, 0)).find(m => m.leva === K(0, 1) && m.poe === K(1, -1));
   R.aplicar(e, Object.assign({ tipo: 'mover', de: K(1, 0) }, t));
-  // rival faz outra jogada qualquer, longe dali
-  const outra = R.acoes(e).find(a => a.tipo === 'mover' && a.de === K(-2, 0));
+  // rival joga longe dali, sem fazer da peça levada uma ponte
+  const outra = R.acoes(e).find(a => a.tipo === 'mover' && a.de === K(-2, 0) && R.VIZ.indexOf(a.para - t.poe) < 0 && a.para !== t.poe);
   R.aplicar(e, outra);
-  ok(!R.movimentos(e, K(1, 0)).some(m => m.leva === t.poe), 'Tatuzinho não leva de novo a peça que ele levou na jogada anterior');
-  R.aplicar(e, R.acoes(e).find(a => a.tipo === 'mover' && a.de === K(0, 0) || a.tipo === 'por') || R.acoes(e)[0]);
-  ok(e.levou[0] === null, 'na jogada seguinte do mesmo lado a trava acaba');
+  ok(R.movimentos(e, K(1, 0)).some(m => m.leva === t.poe), 'na vez seguinte o Tatuzinho pode levar de novo a mesma peça');
+}
+
+// ---------- portões altos ----------
+{
+  const e = montar([[0, 0, 'aC'], [1, 0, 'bG'], [0, 1, 'aF+bC'], [1, -1, 'bF+aC'], [-1, 1, 'aS'], [2, 0, 'bS']]);
+  ok(!alvos(e, 0, 0).includes('1,0'), 'Besouro não sobe entre duas pilhas de altura 2');
+  const e2 = montar([[0, 0, 'aC'], [1, 0, 'bG'], [0, 1, 'aF+bC'], [1, -1, 'bF'], [-1, 1, 'aS'], [2, 0, 'bS']]);
+  ok(alvos(e2, 0, 0).includes('1,0'), 'com uma pilha só ele sobe');
+  const e3 = montar([[0, 0, 'aF+aC'], [1, 0, 'bG'], [0, 1, 'aF+bC'], [1, -1, 'bF+aC'], [-1, 1, 'aS'], [2, 0, 'bS']]);
+  ok(!alvos(e3, 0, 0).includes('1,0'), 'Besouro no alto não passa entre duas pilhas da mesma altura');
+  const e4 = montar([[0, 0, 'aR'], [1, 0, 'bF'], [0, 1, 'aF+bC'], [1, -1, 'bF+aC'], [-1, 1, 'aS'], [2, -1, 'bS']]);
+  ok(!R.movimentos(e4, K(0, 0)).some(m => m.leva === K(1, 0)), 'Tatuzinho não passa a peça entre duas pilhas altas');
+  ok(R.motivosNaoLeva(e4, K(0, 0), K(1, 0)).includes('portao'), 'e explica o motivo');
+  const e5 = montar([[0, 0, 'aR'], [1, 0, 'bF'], [0, 1, 'aF'], [1, -1, 'bF+aC'], [-1, 1, 'aS'], [2, -1, 'bS']]);
+  ok(R.movimentos(e5, K(0, 0)).some(m => m.leva === K(1, 0)), 'com uma pilha só ele leva');
+}
+
+// ---------- Mosquito vira Minhoca na vez dele ----------
+{
+  const e = montar([[0, 0, 'aM'], [1, 0, 'bB'], [0, 1, 'aF'], [-1, 1, 'aS'], [2, -1, 'bS']], 0);
+  ok(R.motivoPreso(e, K(0, 0)) === null && R.motivoPreso(e, K(0, 1)) === null, 'na vez dele o Mosquito desfaz o nó da Minhoca rival');
+  e.vez = 1;
+  ok(R.motivoPreso(e, K(0, 0)) === 'gravidade', 'fora da vez dele não copia nada');
 }
 
 // ---------- Minhoca contra Minhoca ----------

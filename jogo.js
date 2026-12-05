@@ -42,10 +42,10 @@
     F: 'Anda quantos espaços quiser por fora do ninho, sempre encostad{o:F} nele. Não passa por frestas apertadas.',
     G: 'Salta em linha reta por cima de uma ou mais peças emendadas e cai no primeiro espaço vazio depois da fila.',
     E: 'Anda exatamente 3 espaços pela borda do ninho, sem voltar para onde saiu e sem passar por cima de peças.',
-    C: 'Anda 1 espaço e pode subir em cima de outra peça (cobre e trava a de baixo) ou descer para um espaço vazio ao lado.',
+    C: 'Anda 1 espaço e pode subir em cima de outra peça (cobre e trava a de baixo) ou descer para um espaço vazio ao lado. Não passa entre duas pilhas da altura dele ou mais altas.',
     J: '3 passos: 2 por cima de outras peças e 1 descendo para um espaço vazio.',
     R: 'Ou anda 1 espaço deslizando, ou fica parad{o:R} e muda uma peça vizinha (sozinha no chão) para outro espaço vazio em volta {dele:R}, sem partir o ninho. Clique {nele:R}, depois na peça marcada e no lugar novo dela.',
-    M: 'Copia o movimento de qualquer peça encostada {nele:M} no começo da vez. Em cima do ninho, anda como {C}.',
+    M: 'Na sua vez, copia o movimento de qualquer peça encostada {nele:M} (menos outr{o:M} {M}). Encostad{o:M} n{o:B} {B}, na sua vez também vira {B}. Em cima do ninho, anda como {C}.',
     L: 'Voa por cima do ninho e para exatamente 2 espaços à frente: em cima de uma peça (prende a de baixo) ou no chão encostad{o:L} no ninho.',
     B: 'Anda 1 espaço, deslizando. Peças rivais encostadas {nele:B} não se movem ({o:S} {S} rival escapa). {C} ou {L} em cima {dele:B} desfaz o nó.'
   };
@@ -649,7 +649,7 @@
     morto: 'Peça morta não pode ser levada.',
     gravidade: preencher('Essa peça está presa por {um:B} {B} rival encostad{o:B} nela.'),
     acabou: 'Essa peça se mexeu na última jogada (de quem jogou logo antes de você). Só dá para levar a partir da próxima.',
-    levou: 'O seu time levou essa peça com o Tatuzinho na jogada passada do time. Não pode levar de novo em seguida.',
+    portao: 'Duas pilhas altas dos lados fecham a passagem por cima do Tatuzinho.',
     ponte: 'Essa peça está segurando o ninho: se sair, ele se parte em dois.',
     semEspaco: 'Não tem espaço vazio em volta do Tatuzinho para deixar a peça.'
   };

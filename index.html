@@ -388,6 +388,7 @@
       <li><b>Ninho único:</b> todas as peças formam sempre um grupo só. Uma peça não sai do lugar se isso partir o ninho em dois.</li>
       <li>Todo movimento termina <b>encostado</b> no ninho.</li>
       <li><b>Frestas apertadas:</b> quem anda pelo chão ({S}, {F}, {E}, {B}, {R} e {C} no chão) não passa entre duas peças encostadas. Quem salta ou voa ({G}, {L}, {J}) ignora as frestas.</li>
+      <li><b>Portões altos:</b> quem passa por cima das peças ({C} subindo, descendo ou andando no alto, {J} e a peça levada pel{o:R} {R}) não passa entre duas pilhas da altura da passagem ou mais altas.</li>
       <li><b>Pilhas:</b> quem fica por baixo de outra peça não se move, e a pilha conta como da cor da peça de cima. Uma peça em cima de uma pilha anda como {C} (menos {J} e {L}, que seguem com o próprio movimento).</li>
       <li>Sem jogada possível, você passa a vez. A mesma posição 3 vezes é empate.</li>
     </ul>
@@ -400,7 +401,7 @@
       <div><img class="ic" data-ic="C" alt=""><p><b>{C}</b> (2) · Anda 1 espaço e pode <b>subir em cima</b> de outra peça (cobre e trava a de baixo) ou descer para um espaço vazio ao lado.</p></div>
       <div><img class="ic" data-ic="J" alt=""><p><b>{J}</b> (1) · 3 passos: <b>2 por cima</b> de outras peças e <b>1 descendo</b> para um espaço vazio.</p></div>
       <div><img class="ic" data-ic="R" alt=""><p><b>{R}</b> (1) · Ou anda 1 espaço deslizando, ou fica parad{o:R} e <b>muda de lugar</b> uma peça vizinha (sozinha no chão, de qualquer cor) para outro espaço vazio em volta {dele:R}. Não mexe em peça empilhada, não empilha e não pode partir o ninho em dois. Clique {nele:R}, depois na peça marcada e no lugar novo dela.</p></div>
-      <div><img class="ic" data-ic="M" alt=""><p><b>{M}</b> (1) · Copia o movimento de qualquer peça encostada {nele:M} no começo da vez. Em cima do ninho, anda como {C}.</p></div>
+      <div><img class="ic" data-ic="M" alt=""><p><b>{M}</b> (1) · Na sua vez, copia o movimento de qualquer peça encostada {nele:M} (nunca outr{o:M} {M}). Encostad{o:M} n{o:B} {B}, na sua vez também vira {B}: duas {B+} encostadas perdem o nó, então {o:B} {B} rival que encosta {nele:M} não segura nada na sua vez. Em cima do ninho, anda como {C}.</p></div>
       <div><img class="ic" data-ic="L" alt=""><p><b>{L}</b> (1) · Voa por cima do ninho e para <b>exatamente 2</b> espaços à frente: em cima de uma peça (prende a de baixo) ou no chão encostad{o:L} no ninho, sem partir o ninho.</p></div>
       <div><img class="ic" data-ic="B" alt=""><p><b>{B}</b> (1) · Anda 1 espaço. <b>Nó:</b> peças rivais encostadas {nele:B} não se movem ({o:S} {S} rival escapa) nem podem ser levadas. {C} ou {L} em cima {dele:B} desfaz o nó.</p></div>
     </div>
@@ -423,13 +424,13 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=33"></script>
-<script src="lib/three.min.js?v=33"></script>
-<script src="desenhos.js?v=33"></script>
-<script src="fundos.js?v=33"></script>
-<script src="sons.js?v=33"></script>
-<script src="regras.js?v=33"></script>
-<script src="ia.js?v=33"></script>
-<script src="jogo.js?v=33"></script>
+<script src="config.js?v=34"></script>
+<script src="lib/three.min.js?v=34"></script>
+<script src="desenhos.js?v=34"></script>
+<script src="fundos.js?v=34"></script>
+<script src="sons.js?v=34"></script>
+<script src="regras.js?v=34"></script>
+<script src="ia.js?v=34"></script>
+<script src="jogo.js?v=34"></script>
 </body>
 </html>
