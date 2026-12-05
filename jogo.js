@@ -965,6 +965,8 @@
     }
     ocupado = false;
     atualizarHUD();
+    // aviso de que chegou a sua vez (contra o computador ou online)
+    if (estado.jogada > 0 && cfg.modo !== '2p') som('vez');
     if (obrigaSol()) selecionarMao('S');
   }
 
@@ -1058,6 +1060,7 @@
     fechar('#mInicio'); fechar('#mFim'); fechar('#mRegras');
     $('#bVoltar').classList.remove('oculto-b');
     atualizarHUD();
+    if (!Array.isArray(refazer)) som('inicio');
     proximoTurno();
   }
 
@@ -1399,11 +1402,14 @@
       if (ON.jogando || ON.jogadores.length >= ON.vagas) { if (ON.jogadores.indexOf(msg.id) < 0) enviar({ t: 'ocupada', id: msg.id }); return; }
       if (ON.jogadores.indexOf(msg.id) >= 0) return;
       ON.jogadores.push(msg.id);
+      som('entrou');
       atualizarEspera();
     } else if (!ON.host && !ON.jogando) {
       const dentro = msg.ids && msg.ids.indexOf(ON.id) >= 0;
       if (msg.t === 'sala' && dentro) {
         clearTimeout(ON.prazo);
+        // alguém entrou (ou eu mesmo acabei de entrar)
+        if (msg.ids.length !== ON.vistos) { ON.vistos = msg.ids.length; som('entrou'); }
         statusOnline('Você entrou na sala: ' + msg.ids.length + ' de ' + msg.vagas + ' jogadores. A partida começa quando completar.');
       } else if (msg.t === 'inicio' && dentro) {
         const esp = ON.ref.child('espera/' + ON.id);
@@ -1492,7 +1498,7 @@
         else statusOnline(sala ? 'Essa sala não está respondendo. Tente de novo daqui a pouco.' : 'Sala não encontrada: ela fechou ou a partida já começou.');
         return;
       }
-      ON.ref = ref; ON.lado = -1; ON.canal = canal; ON.codigo = codigo; ON.host = false;
+      ON.ref = ref; ON.lado = -1; ON.canal = canal; ON.codigo = codigo; ON.host = false; ON.vistos = 0;
       ON.id = Math.random().toString(36).slice(2, 10);
       const esp = ref.child('espera/' + ON.id);
       esp.onDisconnect().remove();

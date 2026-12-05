@@ -122,6 +122,11 @@
       tom({ t: t + 0.55, f: 1047, dur: 1.4, vol: 0.06, onda: 'triangle', vib: 5, vibF: 5 });
       tom({ t: t + 0.55, f: 659, dur: 1.4, vol: 0.05, onda: 'triangle' });
     } else if (tipo === 'derrota') [392, 349, 311, 262].forEach((f, i) => tom({ t: t + i * 0.2, f, dur: 0.55, vol: 0.07, onda: 'triangle' }));
+    else if (tipo === 'entrou') [659, 880].forEach((f, i) => tom({ t: t + i * 0.11, f, dur: 0.22, vol: 0.06, onda: 'triangle' }));
+    else if (tipo === 'inicio') {
+      [392, 523, 659, 784].forEach((f, i) => tom({ t: t + i * 0.09, f, dur: 0.3, vol: 0.06, onda: 'triangle' }));
+      tom({ t: t + 0.36, f: 1047, dur: 0.7, vol: 0.05, onda: 'triangle', vib: 4, vibF: 5 });
+    } else if (tipo === 'vez') { tom({ t, f: 988, dur: 0.18, vol: 0.05, onda: 'sine' }); tom({ t: t + 0.13, f: 1319, dur: 0.32, vol: 0.05, onda: 'sine' }); }
     else if (tipo === 'empate') [440, 392, 440].forEach((f, i) => tom({ t: t + i * 0.18, f, dur: 0.45, vol: 0.06, onda: 'triangle' }));
   }
 
