@@ -103,6 +103,42 @@
   .mao.recolhida .info { width: 260px; right: auto; }
   body.multi #mao0 .info, body.multi #mao1 .info { top: auto; bottom: calc(100% + 8px); }
   #cartao { display: none !important; }
+  /* menu inicial em duas telas */
+  .menu-caixa { width: min(520px, 100%) !important; }
+  .menu-caixa[data-tela="modo"] #telaConfig, .menu-caixa[data-tela="config"] #telaModo { display: none; }
+  .menu-caixa[data-tela="config"] .sub, .menu-caixa[data-tela="config"] .logo { display: none; }
+  .tela { animation: surgir .3s ease; }
+  .nick { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 13px; background: rgba(0, 0, 0, .3); border: 1px solid var(--linha); margin-bottom: 14px; }
+  .nick label { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--txt2); white-space: nowrap; }
+  .nick input { flex: 1; min-width: 0; padding: 8px 10px; border: 0; border-radius: 9px; background: rgba(255, 255, 255, .06); color: var(--txt); font: inherit; font-size: 14px; }
+  .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .modos button, .cartoes button { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 16px; border-radius: 15px; border: 1px solid var(--linha); background: rgba(255, 255, 255, .05); color: var(--txt); transition: background .2s, border-color .2s, transform .15s; }
+  .modos button:hover, .cartoes button:hover { background: rgba(120, 140, 255, .14); border-color: rgba(150, 170, 255, .4); }
+  .modos button:active, .cartoes button:active { transform: scale(.98); }
+  .modos svg { width: 30px; height: 30px; fill: none; stroke: var(--a); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; margin-bottom: 8px; }
+  .modos b, .cartoes b { font-size: 15px; font-weight: 600; }
+  .modos small, .cartoes small { font-size: 12.5px; color: var(--txt2); line-height: 1.35; }
+  .cartoes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .cartoes button { padding: 12px; }
+  .cartoes button.on { border-color: var(--a); background: rgba(255, 162, 58, .12); }
+  .topo-tela { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .topo-tela h2 { margin: 0; }
+  #bVoltarModo { width: 36px; height: 36px; border-radius: 11px; border: 1px solid var(--linha); background: rgba(255, 255, 255, .05); font-size: 22px; line-height: 1; padding: 0 0 3px; flex: none; }
+  #bVoltarModo:hover { background: var(--painel2); }
+  .abas { margin-bottom: 12px; }
+  .status { font-size: 13px; color: #ffd7a8; margin: 0 0 10px; }
+  .status:empty { display: none; }
+  .dica { font-size: 12.5px; color: var(--txt2); margin: 8px 2px 0; line-height: 1.45; }
+  #gEntrar .lista-salas { max-height: 300px; min-height: 64px; }
+  #gEntrar .lista-salas .vazia { margin: 0; padding: 22px 12px; text-align: center; border: 1px dashed var(--linha); border-radius: 13px; font-size: 13px; }
+  button.link { background: none; border: 0; padding: 0; color: var(--a); text-decoration: underline; font-size: inherit; }
+  @media (max-width: 480px) {
+    .modos button { padding: 13px; }
+    .modos small { font-size: 11.5px; }
+    .cartoes { grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .cartoes button { padding: 10px 8px; }
+    .cartoes b { font-size: 13.5px; }
+  }
   /* tela da sala */
   .sala-caixa { width: min(480px, 100%) !important; }
   .mini { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--txt2); margin-bottom: 4px; }
@@ -245,43 +281,55 @@
 <div id="aviso" class="vidro"></div>
 
 <div class="modal" id="mInicio">
-  <div class="caixa vidro">
+  <div class="caixa vidro menu-caixa" data-tela="modo">
     <div class="logo">HEX<b>ASTRA</b></div>
     <p class="sub" data-preencher>Um duelo de bichos, sem tabuleiro.<br>Cerque {o:S} {S} rival pelos 6 lados.</p>
     <div class="grupo oculto-b" id="retomarBox"><label>Partida online em andamento</label>
       <div class="linhaB" style="margin-top:0"><button class="primario" id="bRetomar">Voltar para a partida</button><button id="bDescartar">Descartar</button></div></div>
-    <div class="grupo" id="gJogo"><label>Jogo</label>
-      <div class="seg" id="segJogo"><button data-v="duelo" class="on">Duelo</button><button data-v="duplas">Duplas</button><button data-v="todos">Todos contra Todos</button></div>
-      <p class="sub" id="dicaJogo" style="margin:8px 0 0;font-size:12.5px;text-align:left"></p></div>
-    <div class="grupo oculto-b" id="gLados"><label>Jogadores</label>
-      <div class="seg" id="segLados"><button data-v="3">3</button><button data-v="4" class="on">4</button></div></div>
-    <div class="grupo" id="gPecas"><label>Peças</label>
-      <div class="seg" id="segPecas"><button data-v="todas" class="on">Todas</button><button data-v="oficiais">Sem fanmade</button><button data-v="basico">Sem expansões</button></div>
-      <p class="sub" id="dicaPecas" style="margin:8px 0 0;font-size:12.5px;text-align:left"></p></div>
-    <div class="grupo" id="gApelido"><label>Seu nick</label>
-      <div class="campos"><input id="onApelido" maxlength="16" placeholder="Como vão te chamar na vez" aria-label="Seu nick"></div></div>
-    <div class="grupo"><label>Quem joga</label>
-      <div class="seg" id="segModo"><button data-v="cpu" class="on">Contra o computador</button><button data-v="2p">Todos na mesma tela</button><button data-v="online">Online</button><button data-v="demo">Assistir</button></div></div>
-    <div class="grupo oculto-b" id="gOnline">
-      <div class="cartao-sala"><label>Criar sala</label>
-      <div class="resumo" id="resumoSala"></div>
-      <div class="campos"><input id="onNome" maxlength="24" placeholder="Nome da sala" aria-label="Nome da sala"><input id="onSenha" maxlength="20" type="password" placeholder="Senha (opcional)" aria-label="Senha da sala"></div>
-      <p class="sub" id="onStatus" style="margin:0 0 8px;font-size:12.5px;text-align:left">Quem cria joga com Branco e começa. A sala aparece na lista abaixo e também tem um link para mandar.</p>
-      <div class="seg oculto-b" id="onLinkBox"><input id="onLink" readonly aria-label="Link da sala" style="flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font:inherit;font-size:12.5px;padding:0 8px"><button id="bCopiar" style="flex:0 0 auto">Copiar</button></div></div>
-      <label style="margin-top:16px">Salas abertas</label>
-      <div class="lista-salas" id="onLista"><p class="vazia">Procurando salas…</p></div>
-      <div class="seg oculto-b" id="entrarBox"><input id="entrarSenha" maxlength="20" type="password" placeholder="Senha da sala" aria-label="Senha para entrar"><button id="bEntrarSenha" style="flex:0 0 auto">Entrar</button></div></div>
-    <div class="grupo"><label>Cenário</label>
-      <div class="seg" id="segFundo"></div></div>
-    <div class="grupo" id="gNivel"><label>Dificuldade</label>
-      <div class="seg" id="segNivel"><button data-v="facil">Fácil</button><button data-v="normal" class="on">Normal</button><button data-v="dificil">Difícil</button></div></div>
-    <div class="grupo" id="gLado"><label>Você joga com</label>
-      <div class="seg" id="segLado"></div></div>
-    <div class="linhaB">
-      <button class="primario" id="bJogar">Jogar</button>
-      <button id="bComo">Como jogar</button>
-      <button id="bVoltar" class="oculto-b">Voltar à partida</button>
+
+    <!-- tela 1: como jogar -->
+    <div class="tela" id="telaModo">
+      <div class="nick" id="gApelido"><label for="onApelido">Seu nick</label><input id="onApelido" maxlength="16" placeholder="Como vão te chamar na vez" aria-label="Seu nick"></div>
+      <div class="modos" id="segModo">
+        <button data-v="cpu"><svg viewBox="0 0 32 32"><rect x="6" y="9" width="20" height="15" rx="4"/><circle cx="12.5" cy="16.5" r="2"/><circle cx="19.5" cy="16.5" r="2"/><path d="M16 9V5M13 28h6"/></svg><b>Contra o computador</b><small>Você contra a IA, em 3 níveis</small></button>
+        <button data-v="2p"><svg viewBox="0 0 32 32"><circle cx="11" cy="11" r="4"/><circle cx="22" cy="11" r="4"/><path d="M4 26c0-4 3-7 7-7s7 3 7 7M15 26c0-4 3-7 7-7s7 3 7 7"/></svg><b>Na mesma tela</b><small>Passem o aparelho a cada vez</small></button>
+        <button data-v="online"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M5 16h22M16 5c-4 4-4 18 0 22M16 5c4 4 4 18 0 22"/></svg><b>Online</b><small>Salas com amigos e bots</small></button>
+        <button data-v="demo"><svg viewBox="0 0 32 32"><path d="M3 16s5-9 13-9 13 9 13 9-5 9-13 9S3 16 3 16z"/><circle cx="16" cy="16" r="4"/></svg><b>Assistir</b><small>O computador joga sozinho</small></button>
+      </div>
+      <div class="linhaB"><button id="bComo">Como jogar</button><button id="bVoltar" class="oculto-b">Voltar à partida</button></div>
     </div>
+
+    <!-- tela 2: opções do modo escolhido -->
+    <div class="tela" id="telaConfig">
+      <div class="topo-tela"><button id="bVoltarModo" aria-label="Voltar">‹</button><h2 id="tituloModo">Contra o computador</h2></div>
+      <div class="seg abas oculto-b" id="segAba"><button data-v="salas" class="on">Salas abertas</button><button data-v="criar">Criar sala</button></div>
+      <p class="status" id="onStatus"></p>
+      <div id="gEntrar" class="oculto-b">
+        <div class="lista-salas" id="onLista"><p class="vazia">Procurando salas…</p></div>
+        <div class="seg oculto-b" id="entrarBox"><input id="entrarSenha" maxlength="20" type="password" placeholder="Senha da sala" aria-label="Senha para entrar"><button id="bEntrarSenha" style="flex:0 0 auto">Entrar</button></div>
+        <p class="dica">Não achou? Peça o link para quem criou a sala, ou <button class="link" id="bIrCriar">crie a sua</button>.</p>
+      </div>
+      <div id="gCriar">
+        <div class="grupo" id="gJogo"><label>Jogo</label>
+          <div class="cartoes" id="segJogo"><button data-v="duelo" class="on"><b>Duelo</b><small>1 contra 1</small></button><button data-v="duplas"><b>Duplas</b><small>2 contra 2</small></button><button data-v="todos"><b>Todos contra Todos</b><small>Cada um por si</small></button></div>
+          <p class="dica" id="dicaJogo"></p></div>
+        <div class="grupo oculto-b" id="gLados"><label>Jogadores</label>
+          <div class="seg" id="segLados"><button data-v="3">3</button><button data-v="4" class="on">4</button></div></div>
+        <div class="grupo" id="gPecas"><label>Peças</label>
+          <div class="seg" id="segPecas"><button data-v="todas" class="on">Todas</button><button data-v="oficiais">Sem fanmade</button><button data-v="basico">Sem expansões</button></div>
+          <p class="dica" id="dicaPecas"></p></div>
+        <div class="grupo" id="gNivel"><label>Dificuldade</label>
+          <div class="seg" id="segNivel"><button data-v="facil">Fácil</button><button data-v="normal" class="on">Normal</button><button data-v="dificil">Difícil</button></div></div>
+        <div class="grupo" id="gLado"><label>Você joga com</label>
+          <div class="seg" id="segLado"></div></div>
+        <div class="grupo oculto-b" id="gSala"><label>Sala</label>
+          <div class="campos"><input id="onNome" maxlength="24" placeholder="Nome da sala" aria-label="Nome da sala"><input id="onSenha" maxlength="20" type="password" placeholder="Senha (opcional)" aria-label="Senha da sala"></div>
+          <p class="dica">Você joga com Branco e começa. Na sala dá para chamar amigos pelo link e completar as vagas com bots.</p>
+          <div class="seg oculto-b" id="onLinkBox"><input id="onLink" readonly aria-label="Link da sala" style="flex:1;min-width:0;background:transparent;border:0;color:var(--txt);font:inherit;font-size:12.5px;padding:0 8px"><button id="bCopiar" style="flex:0 0 auto">Copiar</button></div></div>
+        <div class="linhaB"><button class="primario" id="bJogar">Jogar</button></div>
+      </div>
+    </div>
+    <div class="oculto-b"><div id="segFundo"></div><div id="resumoSala"></div></div>
   </div>
 </div>
 
@@ -352,13 +400,13 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=26"></script>
-<script src="lib/three.min.js?v=26"></script>
-<script src="desenhos.js?v=26"></script>
-<script src="fundos.js?v=26"></script>
-<script src="sons.js?v=26"></script>
-<script src="regras.js?v=26"></script>
-<script src="ia.js?v=26"></script>
-<script src="jogo.js?v=26"></script>
+<script src="config.js?v=27"></script>
+<script src="lib/three.min.js?v=27"></script>
+<script src="desenhos.js?v=27"></script>
+<script src="fundos.js?v=27"></script>
+<script src="sons.js?v=27"></script>
+<script src="regras.js?v=27"></script>
+<script src="ia.js?v=27"></script>
+<script src="jogo.js?v=27"></script>
 </body>
 </html>

@@ -1080,9 +1080,9 @@
       aoMudar(b.dataset.v);
     });
   }
-  const menu = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel: 'normal', lado: 0, pecas: 'todas' };
+  const menu = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel: 'normal', lado: 0, pecas: 'todas', tela: 'modo', aba: 'salas' };
   const DICA_JOGO = {
-    duelo: 'Um contra um.',
+    duelo: preencher('Um contra um. Vence quem cercar {o:S} {S} rival primeiro.'),
     duplas: preencher('Dois times de 2, peças em dobro e 2 {S+} por time. Basta {um:S} {S} cercad{o:S} para o time perder.') + ' Ordem: Branco 1, Preto 1, Branco 2, Preto 2. Parceiros não combinam jogadas.',
     todos: preencher('Cada um por si. Quem tiver {o:S} {S} cercad{o:S} sai e as peças dele ficam na mesa como peças mortas. Vence o último com {o:S} {S} livre.')
   };
@@ -1092,27 +1092,40 @@
     oficiais: 'Sem Libélula e Minhoca: só os bichos do jogo original e das expansões oficiais.',
     basico: 'Só Abelha-rainha, Formiga, Gafanhoto, Aranha e Besouro.'
   };
+  const TITULO_MODO = { cpu: 'Contra o computador', '2p': 'Na mesma tela', online: 'Online', demo: 'Assistir' };
+  // menu em duas telas: escolher o modo e depois as opções dele
   function ajustarMenu() {
+    const cx = $('#mInicio .caixa'), on = menu.modo === 'online', criar = !on || menu.aba === 'criar';
+    cx.dataset.tela = menu.tela;
+    $('#tituloModo').textContent = TITULO_MODO[menu.modo];
+    $('#segAba').classList.toggle('oculto-b', !on);
+    $('#onStatus').classList.toggle('oculto-b', !on);
+    $('#gEntrar').classList.toggle('oculto-b', criar);
+    $('#gCriar').classList.toggle('oculto-b', !criar);
+    $('#gSala').classList.toggle('oculto-b', !on);
     $('#gLados').classList.toggle('oculto-b', menu.jogo !== 'todos');
-    $('#gNivel').classList.toggle('off', menu.modo === '2p' || menu.modo === 'online');
-    $('#gOnline').classList.toggle('oculto-b', menu.modo !== 'online');
-    $('#gApelido').classList.toggle('oculto-b', menu.modo === '2p' || menu.modo === 'demo');
-    if (menu.modo === 'online') ouvirSalas(); else pararSalas();
-    $('#gLado').classList.toggle('off', menu.modo !== 'cpu');
-    $('#gNivel').classList.toggle('oculto-b', menu.modo === 'online');
-    $('#gLado').classList.toggle('oculto-b', menu.modo === 'online');
+    $('#gNivel').classList.toggle('oculto-b', menu.modo !== 'cpu' && menu.modo !== 'demo');
+    $('#gLado').classList.toggle('oculto-b', menu.modo !== 'cpu');
+    if (on && menu.tela === 'config') ouvirSalas(); else pararSalas();
     $('#dicaJogo').textContent = DICA_JOGO[menu.jogo];
     $('#dicaPecas').textContent = DICA_PECAS[menu.pecas];
-    $('#resumoSala').innerHTML = [NOME_JOGO[menu.jogo] + (menu.jogo === 'todos' ? ' · ' + menu.lados : ''), vagasDe(menu.jogo, menu.lados) + ' jogadores', NOME_PECAS[menu.pecas]].map(x => '<span>' + x + '</span>').join('');
     const n = menu.jogo === 'todos' ? menu.lados : 2;
     if (menu.lado >= n) menu.lado = 0;
     const nomes = menu.jogo === 'duplas' ? ['Time Branco', 'Time Preto'] : JOG.slice(0, n).map(j => j.nome);
     $('#segLado').innerHTML = nomes.map((x, i) => `<button data-v="${i}" class="${i === menu.lado ? 'on' : ''}">${x}${i === 0 ? ' (começa)' : ''}</button>`).join('');
-    $('#bJogar').textContent = menu.modo === 'demo' ? 'Assistir' : menu.modo === 'online' ? 'Criar sala' : 'Jogar';
+    $('#bJogar').textContent = menu.modo === 'demo' ? 'Assistir' : on ? 'Criar sala' : 'Jogar';
+  }
+  function irOnline() {
+    if (menu.modo === 'online' && menu.tela === 'config') return;
+    menu.modo = 'online'; menu.tela = 'config';
+    ajustarMenu();
   }
   segmento('#segJogo', v => { menu.jogo = v; ajustarMenu(); });
   segmento('#segLados', v => { menu.lados = Number(v); ajustarMenu(); });
-  segmento('#segModo', v => { menu.modo = v; ajustarMenu(); });
+  segmento('#segModo', v => { menu.modo = v; menu.tela = 'config'; som('sel'); ajustarMenu(); });
+  segmento('#segAba', v => { menu.aba = v; ajustarMenu(); });
+  $('#bIrCriar').addEventListener('click', () => { som('sel'); menu.aba = 'criar'; marcarSeg('#segAba', 'criar'); ajustarMenu(); });
+  $('#bVoltarModo').addEventListener('click', () => { som('sel'); menu.tela = 'modo'; ajustarMenu(); });
   segmento('#segNivel', v => { menu.nivel = v; });
   segmento('#segPecas', v => { menu.pecas = v; ajustarMenu(); });
   segmento('#segLado', v => { menu.lado = Number(v); });
@@ -1120,7 +1133,7 @@
     som('sel');
     if (menu.modo === 'online') { criarSala(); return; }
     sairOnline();
-    cfg = Object.assign({}, menu); iniciar();
+    cfg = Object.assign({}, menu); delete cfg.tela; delete cfg.aba; iniciar();
   });
   $('#bComo').addEventListener('click', () => abrir('#mRegras'));
   $('#bVoltar').addEventListener('click', () => fechar('#mInicio'));
@@ -1212,7 +1225,7 @@
   }
   $('#bVoltarJogada').addEventListener('click', voltarJogada);
   function marcarSeg(id, v) { $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === v)); }
-  const statusOnline = txt => { $('#onStatus').textContent = txt; };
+  const statusOnline = txt => { $('#onStatus').textContent = txt; irOnline(); };
   function carregarScript(src) {
     return new Promise((ok, erro) => {
       const s = document.createElement('script');
@@ -1674,7 +1687,7 @@
     });
   }
   async function entrarSala(codigo, senha) {
-    menu.modo = 'online'; marcarSeg('#segModo', 'online'); ajustarMenu();
+    irOnline();
     $('#entrarBox').classList.add('oculto-b');
     statusOnline('Entrando na sala…');
     sairOnline();
@@ -1735,7 +1748,7 @@
     const r = lerRetomar();
     $('#retomarBox').classList.add('oculto-b');
     if (!r) return;
-    menu.modo = 'online'; marcarSeg('#segModo', 'online'); ajustarMenu();
+    irOnline();
     $('#entrarBox').classList.add('oculto-b');
     statusOnline('Voltando para a partida…');
     sairOnline();
