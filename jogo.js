@@ -1469,6 +1469,7 @@
       caixa.className = 'addbot';
       // só quem criou a sala põe e tira bots; os outros escolhem o lugar (e o time)
       if (ON.host && id && ON.bots[id]) li.appendChild(botao('✕', 'Tirar o bot', () => removerBot(id), 'tirabot'));
+      else if (ON.host && id && s > 0) li.appendChild(botao('✕', 'Tirar da sala', () => expulsar(id), 'tirabot'));
       if (!ON.host && ON.lado !== 0 && s > 0 && (!id || ON.bots[id])) caixa.appendChild(botao(id ? 'Trocar com o bot' : 'Sentar aqui', ehDuplas ? 'Ir para o time ' + cor.nome : 'Jogar com ' + cor.nome, () => mudarLugar(s), 'lugar'));
       if (ON.host && !id) {
         const rot = document.createElement('span');
@@ -1511,6 +1512,17 @@
     if (!ON.host || ON.jogando || i < 1 || !ON.bots[id]) return;
     ON.jogadores[i] = null;
     delete ON.bots[id]; delete ON.nomes[id];
+    som('sel');
+    atualizarEspera();
+  }
+  // quem criou a sala tira um jogador; ele volta para o menu
+  function expulsar(id) {
+    const i = ON.jogadores.indexOf(id);
+    if (!ON.host || ON.jogando || i < 1 || ON.bots[id]) return;
+    if (!confirm('Tirar ' + (ON.nomes[id] || 'o jogador') + ' da sala?')) return;
+    ON.jogadores[i] = null;
+    delete ON.prontos[id];
+    enviar({ t: 'expulso', id });
     som('sel');
     atualizarEspera();
   }
@@ -1584,7 +1596,11 @@
       atualizarEspera();
     } else if (!ON.host && !ON.jogando) {
       const dentro = msg.ids && msg.ids.indexOf(ON.id) >= 0;
-      if (msg.t === 'sala' && dentro) {
+      if (msg.t === 'expulso' && msg.id === ON.id) {
+        sairOnline();
+        abrir('#mInicio');
+        statusOnline('Quem criou a sala tirou você da sala.');
+      } else if (msg.t === 'sala' && dentro) {
         clearTimeout(ON.prazo);
         // alguém entrou (ou eu mesmo acabei de entrar)
         const n = msg.ids.filter(Boolean).length;
