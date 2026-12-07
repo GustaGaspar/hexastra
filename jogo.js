@@ -1006,6 +1006,7 @@
     }
     $('#bDesfazer').disabled = !humano || !historico.length || online();
     $('#bDesfazer').classList.toggle('oculto-b', online() || treino());
+    $('#bAnalise').classList.toggle('oculto-b', !(jogoAtivo && (cfg.modo === 'cpu' || cfg.modo === '2p') && estado.n === 2));
     $('#confirmar').classList.toggle('escondido', !pendente);
     atualizarCartao();
   }
@@ -1196,8 +1197,10 @@
     const id = partida;
     historico.push(foto());
     jogadaPendente = estado.jogada;
+    const antes = historico[historico.length - 1].estado;
     await executar(a);
     if (id !== partida) return;
+    analisarLance(antes, a);
     if (treino()) { window.Treino.jogou(a); return; }
     // online: a jogada só vai para o outro jogador depois de confirmar
     if (online()) { pendente = a; ocupado = true; contarConfirmacao(); atualizarHUD(); return; }
@@ -1221,6 +1224,126 @@
     }
     // sem Worker (navegador antigo ou erro): pensa aqui mesmo
     return IA.escolher(e, nivel, vistas);
+  }
+
+  // ---------- análise de cada lance (só offline: contra o computador e na mesma tela) ----------
+  let analista = null, pedidoAn = 0, analiseLigada = true, notas = [];
+  const respostasAn = new Map();
+  try { analiseLigada = localStorage.getItem('hexastra.analise') !== '0'; } catch (err) { /* sem armazenamento */ }
+  try {
+    const v = (document.querySelector('script[src^="jogo.js"]').getAttribute('src').split('?')[1] || '');
+    analista = new Worker('ia-worker.js' + (v ? '?' + v : ''));
+    analista.onmessage = ev => { const f = respostasAn.get(ev.data.id); if (f) { respostasAn.delete(ev.data.id); f(ev.data.acao); } };
+    analista.onerror = () => { analista = null; respostasAn.forEach(f => f(null)); respostasAn.clear(); };
+  } catch (err) { analista = null; }
+  const analisa = () => analiseLigada && !!analista && (cfg.modo === 'cpu' || cfg.modo === '2p') && estado.n === 2;
+  const CLASSES = {
+    brilhante: { s: '!!', nome: 'Brilhante', cor: '#1fc7a6' },
+    otima: { s: '!', nome: 'Ótima', cor: '#5b9cf0' },
+    melhor: { s: '★', nome: 'Melhor jogada', cor: '#7fc246' },
+    excelente: { s: '✓', nome: 'Excelente', cor: '#9cc95a' },
+    boa: { s: '✓', nome: 'Boa', cor: '#a3b98f' },
+    unica: { s: '→', nome: 'Jogada forçada', cor: '#a3b98f' },
+    imprecisao: { s: '?!', nome: 'Imprecisão', cor: '#f4c142' },
+    erro: { s: '?', nome: 'Erro', cor: '#ee8f2c' },
+    capivarada: { s: '??', nome: 'Capivarada', cor: '#e2443e' }
+  };
+  const elLance = document.createElement('div'), elSelo = document.createElement('div');
+  elLance.id = 'lance'; elLance.className = 'vidro';
+  elSelo.id = 'selo';
+  document.body.append(elLance, elSelo);
+  let selo = null, relogioLance = 0;
+
+  // em palavras: qual era a melhor jogada
+  function descrever(e, a) {
+    if (!a) return '';
+    const eu = e.vez, t = a.tipo === 'por' ? a.t : (R.topo(e, a.de) || {}).t;
+    if (!t) return '';
+    const perto = c => e.sois[c].some(s => R.VIZ.some(d => s + d === a.para));
+    let txt = a.tipo === 'por' ? 'colocar {um:' + t + '} {' + t + '}' : 'mover {o:' + t + '} {' + t + '}';
+    if (e.sois[1 - eu].some(s => s === a.para)) txt += ' para cima d{o:S} {S} rival';
+    else if (perto(1 - eu)) txt += ' encostando n{o:S} {S} rival';
+    return preencher(txt);
+  }
+  function porque(r, e) {
+    const m = r.motivo, bom = ['brilhante', 'otima', 'melhor', 'excelente', 'boa', 'unica'].includes(r.classe);
+    if (m.ganha) return 'Vitória garantida: o rival não escapa mais!';
+    if (m.semSaida) return 'Não tinha mais saída: qualquer jogada perdia.';
+    if (r.classe === 'unica') return 'Era a única jogada possível.';
+    if (bom) {
+      if (r.classe === 'brilhante') return 'A única jogada que segura a partida, e difícil de ver!';
+      if (r.classe === 'otima') return 'A única jogada boa aqui. As outras eram bem piores.';
+      if (m.deleDepois > m.deleAntes) return preencher('{O:S} {S} rival agora tem ' + m.deleDepois + ' vizinhos.');
+      if (m.travouDele) return 'Travou ' + (m.travouDele > 1 ? m.travouDele + ' peças' : 'uma peça') + ' do rival.';
+      if (m.meuDepois < m.meuAntes) return preencher('Deu espaço para {o:S} {seu:S} {S}.');
+      return r.classe === 'melhor' ? 'A mesma jogada que o computador faria.' : 'Quase a melhor.';
+    }
+    if (m.vitoriaJa) return preencher('Dava para cercar {o:S} {S} rival agora mesmo!');
+    if (m.ganhava) return 'Você tinha vitória garantida e deixou escapar.';
+    if (m.perdido) return m.perdeJa ? preencher('O rival cerca {o:S} {seu:S} {S} na próxima jogada!') : 'Agora o rival tem vitória garantida.';
+    if (m.meuDepois > m.meuAntes && m.meuDepois > m.meuIdeal) return preencher('{O:S} {seu:S} {S} ficou com ' + m.meuDepois + ' vizinhos. Perigo!');
+    if (m.pecaPresa) return 'A peça nova entrou num lugar onde fica travada.';
+    if (m.travouMeu) return 'Você travou ' + (m.travouMeu > 1 ? m.travouMeu + ' peças suas.' : 'uma peça sua.');
+    if (m.soltouDele) return 'Soltou uma peça rival que estava travada.';
+    if (m.deleIdeal > m.deleDepois) return preencher('A melhor jogada encostava mais uma peça n{o:S} {S} rival.');
+    if (m.idealTrava > m.travouDele) return 'A melhor jogada travava uma peça do rival.';
+    if (m.meuIdeal < m.meuDepois) return preencher('A melhor jogada dava mais espaço para {o:S} {seu:S} {S}.');
+    return 'Havia uma jogada mais forte.';
+  }
+  function mostrarLance(r, e, k, nivel, nome) {
+    const c = CLASSES[r.classe];
+    const melhor = !r.ehMelhor && r.classe !== 'unica' && !r.motivo.semSaida ? descrever(e, r.melhor) : '';
+    elLance.style.setProperty('--cl', c.cor);
+    elLance.innerHTML = '<span class="ln-s"></span><div><b></b><p class="ln-p"></p>' + (melhor ? '<p class="ln-m"></p>' : '') + '</div>';
+    elLance.querySelector('.ln-s').textContent = c.s;
+    elLance.querySelector('b').textContent = (nome ? nome + ': ' : '') + c.nome;
+    elLance.querySelector('.ln-p').textContent = porque(r, e);
+    if (melhor) elLance.querySelector('.ln-m').textContent = 'Melhor era ' + melhor + '.';
+    elLance.classList.add('ver');
+    clearTimeout(relogioLance);
+    relogioLance = setTimeout(() => elLance.classList.remove('ver'), r.ehMelhor ? 4500 : 7000);
+    elSelo.textContent = c.s;
+    elSelo.style.setProperty('--cl', c.cor);
+    selo = { k, nivel, t: 0 };
+    som(r.classe === 'capivarada' || r.classe === 'erro' ? 'erro' : 'sel');
+  }
+  function esconderLance() { clearTimeout(relogioLance); elLance.classList.remove('ver'); selo = null; elSelo.classList.remove('ver'); }
+  // o selo fica em cima da peça jogada, aparece e some devagar
+  const vSelo = new T.Vector3();
+  function atualizarSelo(dt) {
+    if (!selo) return;
+    selo.t += dt;
+    if (selo.t > 3.4) { elSelo.classList.remove('ver'); if (selo.t > 4) selo = null; return; }
+    vSelo.copy(pos(selo.k, selo.nivel)); vSelo.y += 0.75;
+    vSelo.project(cam);
+    const r = canvas.getBoundingClientRect();
+    elSelo.style.left = (r.left + (vSelo.x + 1) / 2 * r.width) + 'px';
+    elSelo.style.top = (r.top + (1 - vSelo.y) / 2 * r.height) + 'px';
+    elSelo.classList.add('ver');
+  }
+  async function analisarLance(antes, a) {
+    if (!analisa()) return;
+    const id = partida, n = historico.length, eu = antes.vez, nivel = Math.max(0, alturaEm(a.para) - 1);
+    const nome = cfg.modo === '2p' ? nomeLado(eu) : '';
+    const pedido = ++pedidoAn;
+    const r = await new Promise(res => { respostasAn.set(pedido, res); analista.postMessage({ id: pedido, estado: R.clonar(antes), analisar: a, tempo: 2200 }); });
+    // partida nova ou jogada desfeita: a análise não vale mais
+    if (!r || id !== partida || historico.length < n || !CLASSES[r.classe]) return;
+    notas.push({ n, lado: eu, perda: r.perda, classe: r.classe });
+    if (estado.fim === null) mostrarLance(r, antes, a.para, nivel, nome);
+  }
+  // precisão no fim (parecida com a do xadrez)
+  function resumoAnalise() {
+    if (!notas.length) return '';
+    const lados = cfg.modo === 'cpu' ? [duplas() ? cfg.lado % 2 : cfg.lado] : [0, 1];
+    return lados.map(l => {
+      const ns = notas.filter(x => x.lado === l);
+      if (!ns.length) return '';
+      const p = ns.reduce((s, x) => s + Math.max(0, Math.min(100, 103.17 * Math.exp(-4.354 * x.perda) - 3.17)), 0) / ns.length;
+      const conta = c => ns.filter(x => x.classe === c).length;
+      const extra = ['brilhante', 'erro', 'capivarada'].map(c => { const q = conta(c); return q ? q + ' ' + CLASSES[c].nome.toLowerCase() + (q > 1 ? 's' : '') : ''; }).filter(Boolean).join(', ');
+      return (cfg.modo === 'cpu' ? 'Sua precisão' : 'Precisão do ' + JOG[l].nome) + ': ' + Math.round(p) + '%' + (extra ? ' (' + extra + ')' : '');
+    }).filter(Boolean).join('\n');
   }
 
   async function proximoTurno() {
@@ -1277,6 +1400,7 @@
     limparSelecao();
     const f = historico.pop();
     estado = f.estado; vistas = f.vistas; passes = f.passes;
+    notas = notas.filter(x => x.n <= historico.length); esconderLance();
     sincronizar();
     proximoTurno();
   }
@@ -1331,6 +1455,7 @@
     $('#fimTitulo').textContent = titulo;
     $('#fimTitulo').style.color = f === R.EMPATE ? '' : JOG[f].css;
     $('#fimTexto').textContent = texto;
+    $('#fimAnalise').textContent = analisa() ? resumoAnalise() : '';
     abrir('#mFim');
   }
 
@@ -1358,7 +1483,7 @@
     montarMaos();
     zerarRelogios();
     relBase = hora || agoraServidor(); tempoAvisado = -1;
-    historico = []; vistas = new Map(); passes = 0; motivoEmpate = '';
+    historico = []; vistas = new Map(); passes = 0; motivoEmpate = ''; notas = []; esconderLance();
     if (Array.isArray(refazer)) for (const a of refazer) refazerJogada(a);
     filaRemota.length = 0; esperandoRemoto = null; pendente = null;
     sel = null; alvos = new Map(); marcDes = 0; focoFim = false;
@@ -1528,6 +1653,13 @@
   }
   $('#segFundo').innerHTML = Fundos.TEMAS.map(f => `<button data-v="${f.id}" class="${f.id === FUNDO.atual ? 'on' : ''}">${f.nome}</button>`).join('');
   $('#segFundo').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { som('sel'); trocarFundo(b.dataset.v); } });
+  const rotuloAnalise = () => { $('#bAnalise').textContent = 'Análise: ' + (analiseLigada ? 'sim' : 'não'); };
+  rotuloAnalise();
+  $('#bAnalise').addEventListener('click', () => {
+    analiseLigada = !analiseLigada; som('sel'); rotuloAnalise();
+    if (!analiseLigada) esconderLance();
+    try { localStorage.setItem('hexastra.analise', analiseLigada ? '1' : '0'); } catch (err) { /* sem armazenamento */ }
+  });
   $('#bFundo').addEventListener('click', () => {
     const l = Fundos.TEMAS, i = l.findIndex(f => f.id === FUNDO.atual);
     som('sel'); trocarFundo(l[(i + 1) % l.length].id);
@@ -2411,6 +2543,7 @@
     atualizarCamera(dt);
     atualizarMarcadores(tempo, dt);
     atualizarDicas(tempo, dt);
+    atualizarSelo(dt);
     andarRelogio(agora);
     render.render(cena, cam);
   }

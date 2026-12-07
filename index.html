@@ -251,6 +251,15 @@
   #mFim .caixa { text-align: center; width: min(440px, 100%); }
   #fimTitulo { font-size: 30px; font-weight: 600; margin: 0 0 8px; }
   #fimTexto { color: var(--txt2); margin: 0; font-size: 15px; line-height: 1.5; }
+  #fimAnalise { margin: 10px 0 0; font-size: 14px; color: var(--txt); white-space: pre-line; } #fimAnalise:empty { display: none; }
+  /* análise de cada lance */
+  #lance { position: fixed; left: 50%; top: 92px; transform: translate(-50%, -8px); z-index: 6; display: flex; gap: 12px; align-items: center; width: max-content; max-width: min(440px, calc(100vw - 24px)); padding: 10px 16px 10px 10px; border-radius: 16px; opacity: 0; pointer-events: none; transition: opacity .35s, transform .35s; border-left: 3px solid var(--cl); }
+  #lance.ver { opacity: 1; transform: translate(-50%, 0); }
+  #lance .ln-s { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--cl); color: #fff; font-weight: 800; font-size: 17px; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  #lance b { color: var(--cl); font-size: 15px; } #lance p { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--txt2); } #lance .ln-m { color: var(--txt); }
+  #selo { position: fixed; z-index: 5; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--cl); color: #fff; font-weight: 800; font-size: 15px; box-shadow: 0 3px 10px rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.85); pointer-events: none; opacity: 0; transform: translate(-50%, -50%) scale(.6); transition: opacity .3s, transform .3s; }
+  #selo.ver { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+  body.treino #lance, body.treino #selo { display: none; }
   #semGL { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 20; background: var(--fundo); font-size: 16px; line-height: 1.6; }
 
   @media (max-width: 900px) {
@@ -367,6 +376,7 @@
     <button id="bDesfazer" title="Desfazer a última jogada (Ctrl+Z)" disabled>Desfazer</button>
     <button id="bRegras">Regras</button>
     <button id="bSom">Som: com música</button>
+    <button id="bAnalise" class="oculto-b" title="Mostrar se cada jogada foi boa ou ruim">Análise: sim</button>
     <button id="bFundo" title="Trocar o cenário">Cenário</button>
     <button id="bMenu">Novo jogo</button>
   </nav>
@@ -517,20 +527,21 @@
   <div class="caixa vidro">
     <div id="fimTitulo"></div>
     <p id="fimTexto"></p>
+    <p id="fimAnalise"></p>
     <div class="linhaB"><button class="primario" id="bDeNovo">Jogar de novo</button><button id="bVerMesa">Ver a mesa</button><button id="bVoltarSala" class="oculto-b">Voltar à sala</button><button id="bFimMenu">Menu</button></div>
   </div>
 </div>
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=39"></script>
-<script src="lib/three.min.js?v=39"></script>
-<script src="desenhos.js?v=39"></script>
-<script src="fundos.js?v=39"></script>
-<script src="sons.js?v=39"></script>
-<script src="regras.js?v=39"></script>
-<script src="ia.js?v=39"></script>
-<script src="treino.js?v=39"></script>
-<script src="jogo.js?v=39"></script>
+<script src="config.js?v=40"></script>
+<script src="lib/three.min.js?v=40"></script>
+<script src="desenhos.js?v=40"></script>
+<script src="fundos.js?v=40"></script>
+<script src="sons.js?v=40"></script>
+<script src="regras.js?v=40"></script>
+<script src="ia.js?v=40"></script>
+<script src="treino.js?v=40"></script>
+<script src="jogo.js?v=40"></script>
 </body>
 </html>

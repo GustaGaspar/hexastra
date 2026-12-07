@@ -190,6 +190,102 @@
     return escolhida;
   }
 
-  const api = { escolher, avaliar, utilidades, NIVEIS, P, estat: () => ({ nos, estourou }) };
+  // ---------- análise do lance (só 2 lados) ----------
+  const mesma = (a, b) => {
+    for (const x in a) if (x !== 'n' && JSON.stringify(a[x]) !== JSON.stringify(b[x])) return false;
+    for (const x in b) if (x !== 'n' && !(x in a)) return false;
+    return true;
+  };
+  // nota -> chance de vencer (0 a 1)
+  const chance = v => (v >= VIT ? 1 : v <= -VIT ? 0 : 1 / (1 + Math.exp(-v / 18)));
+  const vizSol = (e, c) => { let m = 0; for (const ks of e.sois[c]) { let n = 0; for (let i = 0; i < 6; i++) if (e.cel.has(ks + VIZ[i])) n++; if (n > m) m = n; } return m; };
+  // peças de um lado que não conseguem se mexer
+  function presas(e, c) {
+    const art = R.articulacoes(e), s = new Set();
+    e.cel.forEach((pilha, k) => { const p = pilha[pilha.length - 1]; if (R.dono(e, p) === c && !R.movimentos(e, k, art).length) s.add(p.id); });
+    return s;
+  }
+  // o rival vence já na próxima jogada?
+  function venceJa(e) {
+    const c = e.vez;
+    for (const a of R.acoes(e)) { const u = R.aplicar(e, a); const v = e.fim === c; R.desfazer(e, u); if (v) return a; }
+    return null;
+  }
+  function retrato(e, eu) {
+    return { meu: vizSol(e, eu), dele: vizSol(e, 1 - eu), presoMeu: presas(e, eu), presoDele: presas(e, 1 - eu), fim: e.fim };
+  }
+
+  // Compara a jogada feita com a melhor. e = posição ANTES da jogada (cópia).
+  async function analisar(e, feita, tempo) {
+    if (e.n !== 2) return null;
+    const eu = e.vez, lista = R.acoes(e);
+    const ia = lista.findIndex(a => mesma(a, feita));
+    if (ia < 0) return null;
+    const jogada = lista[ia];
+    if (lista.length === 1) return { classe: 'unica', perda: 0 };
+    ordenar(e, lista);
+    lista.splice(lista.indexOf(jogada), 1); lista.unshift(jogada);
+    const minha = ++geracao;
+    prazo = agora() + (tempo || 2500); estourou = false; nos = 0;
+    let fatia = agora(), res = null;
+    for (let prof = 1; prof <= 8 && !estourou; prof++) {
+      const notas = new Map();
+      let v1 = -Infinity, v2 = -Infinity, melhor = null;
+      for (const a of lista) {
+        const u = R.aplicar(e, a);
+        // a feita é medida inteira; as outras só precisam bater as 2 melhores
+        const v = a === jogada ? -busca(e, prof - 1, -Infinity, Infinity) : -busca(e, prof - 1, -Infinity, -v2);
+        R.desfazer(e, u);
+        if (estourou) break;
+        notas.set(a, v);
+        if (v > v1) { v2 = v1; v1 = v; melhor = a; } else if (v > v2) v2 = v;
+        if (agora() - fatia > 14) { await pausa(); if (minha !== geracao) return null; fatia = agora(); }
+      }
+      if (estourou && prof > 1) break;
+      res = { prof, melhor, v1, v2, vj: notas.get(jogada) };
+      if (v1 >= VIT || v1 <= -VIT) break;
+      const resto = lista.slice(1).sort((x, y) => (notas.has(y) ? notas.get(y) : -Infinity) - (notas.has(x) ? notas.get(x) : -Infinity));
+      lista.length = 1; lista.push(...resto);
+    }
+    if (!res) return null;
+    const { melhor, v1, v2, vj } = res;
+    const perda = Math.max(0, chance(v1) - chance(vj)), folga = chance(v1) - chance(v2), ehMelhor = mesma(melhor, jogada) || vj >= v1 - 0.01;
+    let classe;
+    if (ehMelhor) {
+      // única boa jogada, que não era óbvia, numa posição que não estava ganha
+      if (folga >= 0.2 && res.prof >= 3 && chance(v1) < 0.97 && vj < VIT) classe = 'brilhante';
+      else if (folga >= 0.1 && vj < VIT) classe = 'otima';
+      else classe = 'melhor';
+    } else if (v1 >= VIT && vj < VIT) classe = perda > 0.3 ? 'capivarada' : 'erro';
+    else if (vj <= -VIT && v1 > -VIT) classe = 'capivarada';
+    else classe = perda <= 0.03 ? 'excelente' : perda <= 0.07 ? 'boa' : perda <= 0.14 ? 'imprecisao' : perda <= 0.28 ? 'erro' : 'capivarada';
+
+    // o porquê: compara antes, depois da feita e depois da melhor
+    const antes = retrato(e, eu);
+    let u = R.aplicar(e, jogada);
+    const depois = retrato(e, eu), ameaca = e.fim === null ? venceJa(e) : null;
+    R.desfazer(e, u);
+    u = R.aplicar(e, melhor);
+    const ideal = retrato(e, eu);
+    R.desfazer(e, u);
+    const novas = (a, b) => { let n = 0; for (const id of b) if (!a.has(id)) n++; return n; };
+    const motivo = {
+      vitoriaJa: ideal.fim === eu && depois.fim !== eu,
+      perdeJa: !!ameaca,
+      ganhava: v1 >= VIT && vj < VIT,
+      perdido: vj <= -VIT && v1 > -VIT,
+      ganha: vj >= VIT,
+      semSaida: v1 <= -VIT,
+      lances: vj >= VIT ? Math.ceil((VIT + res.prof - vj) / 2) : 0,
+      meuAntes: antes.meu, meuDepois: depois.meu, meuIdeal: ideal.meu,
+      deleAntes: antes.dele, deleDepois: depois.dele, deleIdeal: ideal.dele,
+      travouDele: novas(antes.presoDele, depois.presoDele), soltouDele: novas(depois.presoDele, antes.presoDele),
+      travouMeu: novas(antes.presoMeu, depois.presoMeu), idealTrava: novas(antes.presoDele, ideal.presoDele),
+      pecaPresa: jogada.tipo === 'por' ? depois.presoMeu.size > antes.presoMeu.size : false
+    };
+    return { classe, perda, chance: chance(vj), prof: res.prof, melhor, ehMelhor, motivo };
+  }
+
+  const api = { escolher, analisar, avaliar, utilidades, NIVEIS, P, estat: () => ({ nos, estourou }) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else raiz.IA = api;
 })(typeof window !== 'undefined' ? window : globalThis);
