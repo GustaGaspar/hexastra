@@ -653,6 +653,7 @@
       if (!obrigaSol()) limparSelecao();
       const lista = motivosPeca(k, art, movs);
       if (!obrigaSol()) sel = { tipo: 'ver', k };
+      if (treino()) window.Treino.tentou(lista);
       avisar(lista.length > 1 ? ['Essa peça não pode se mexer porque:'].concat(lista) : lista[0]);
       tremer(k); som('erro'); atualizarHUD();
       return;
@@ -1054,6 +1055,49 @@
       o.k = a.para2; o.nivel = 0;
     }
   }
+  // qual bicho o Mosquito copiou para ir de k até para (só para a animação)
+  function tipoCopiado(k, para) {
+    const viz = new Set(R.VIZ.map(d => R.topo(estado, k + d)).filter(p => p && p.t !== 'M').map(p => p.t));
+    if (viz.has('G')) for (const d of R.VIZ) {
+      let n = k + d;
+      if (!estado.cel.has(n)) continue;
+      while (estado.cel.has(n)) n += d;
+      if (n === para) return 'G';
+    }
+    if (viz.has('L') && R.VIZ.some(d => k + 2 * d === para)) return 'L';
+    if (viz.has('J') && caminhoJoaninha(k, para)) return 'J';
+    if (viz.has('A') && caminhoBarata(k, para, R.dono(estado, R.topo(estado, k)))) return 'A';
+    return 'M';
+  }
+  function caminhoJoaninha(k, para) {
+    for (const d1 of R.VIZ) {
+      const a = k + d1;
+      if (!estado.cel.has(a)) continue;
+      for (const d2 of R.VIZ) {
+        const b = a + d2;
+        if (b !== k && estado.cel.has(b) && R.VIZ.indexOf(para - b) >= 0) return [k, a, b, para];
+      }
+    }
+    return null;
+  }
+  // Barata: menor caminho por cima das pilhas com peça do dono no topo
+  function caminhoBarata(k, para, d) {
+    const pai = new Map([[k, null]]), fila = [k];
+    while (fila.length) {
+      const x = fila.shift();
+      if (x !== k && R.VIZ.indexOf(para - x) >= 0) {
+        const cam = [para];
+        for (let n = x; n !== null; n = pai.get(n)) cam.unshift(n);
+        return cam;
+      }
+      for (const dv of R.VIZ) {
+        const n = x + dv, p = R.topo(estado, n);
+        if (pai.has(n) || !p || R.dono(estado, p) !== d) continue;
+        pai.set(n, x); fila.push(n);
+      }
+    }
+    return null;
+  }
   async function animarPasso(a) {
     // Tatuzinho parado: só a peça vizinha pula para o outro lado dele
     if (a.leva !== undefined && a.para === a.de) {
@@ -1087,13 +1131,24 @@
         o2.g.position.y += Math.sin(x * Math.PI) * 0.9;
       }, facil.io).then(() => { o2.k = a.poe; o2.nivel = n2; });
     }
-    let cam = null;
+    // o Mosquito no chão mostra o movimento do bicho que copiou
+    const mt = t === 'M' && o.nivel === 0 ? tipoCopiado(a.de, a.para) : t;
+    let cam = null, alto = null;
     // quem anda pelo chão mostra o caminho real, casa por casa (Aranha sempre 3 passos)
-    if (o.nivel === 0 && nivelFim === 0 && a.de2 === undefined && (t === 'F' || t === 'E' || t === 'M' || t === 'Y')) {
-      if (t !== 'F') cam = R.caminho(estado, a.de, a.para, t === 'Y' ? 2 : 3);
-      if (t !== 'E' && t !== 'Y' && (!cam || cam.length < 4)) cam = R.caminho(estado, a.de, a.para, 0);
+    if (o.nivel === 0 && nivelFim === 0 && a.de2 === undefined && (mt === 'F' || mt === 'E' || mt === 'M' || mt === 'Y')) {
+      if (mt !== 'F') cam = R.caminho(estado, a.de, a.para, mt === 'Y' ? 2 : 3);
+      if (mt !== 'E' && mt !== 'Y' && (!cam || cam.length < 4)) cam = R.caminho(estado, a.de, a.para, 0);
     }
-    if (cam && cam.length > 2) {
+    // Joaninha e Barata andam casa a casa por cima das peças (não pulam)
+    if (mt === 'J' && o.nivel === 0) alto = caminhoJoaninha(a.de, a.para);
+    if (mt === 'A') alto = caminhoBarata(a.de, a.para, R.dono(estado, o.p));
+    if (alto) {
+      const P = alto.map((k, i) => (i === 0 ? ini : i === alto.length - 1 ? fim : pos(k, alturaEm(k))));
+      for (let i = 1; i < P.length; i++) {
+        const A = P[i - 1], B = P[i];
+        await tween(0.26, x => { if (o.ver !== v) return; o.g.position.lerpVectors(A, B, x); o.g.position.y += Math.sin(x * Math.PI) * 0.14; }, facil.io);
+      }
+    } else if (cam && cam.length > 2) {
       // anda casa a casa pela borda do ninho
       const P = cam.map(k => pos(k, 0));
       P[0] = ini;
@@ -1102,7 +1157,7 @@
         await tween(0.16, x => { if (o.ver !== v) return; o.g.position.lerpVectors(A, B, x); o.g.position.y += Math.sin(x * Math.PI) * 0.08; }, facil.lin);
       }
     } else {
-      const alt = t === 'L' ? 1.4 : t === 'J' || t === 'A' ? 1.1 : t === 'G' ? 0.5 + salto * 0.12 : t === 'C' ? 0.4 : 0.22;
+      const alt = mt === 'L' ? 1.4 : mt === 'J' || mt === 'A' ? 1.1 : mt === 'G' ? 0.5 + salto * 0.12 : mt === 'C' ? 0.4 : 0.22;
       await arco(limitar(0.3 + salto * 0.06, 0.32, 0.85), alt);
     }
     if (levada) await levada;
@@ -2420,7 +2475,7 @@
     eclipsar: c => eclipsar(c, true),
     liberar: sim => { ocupado = !sim; if (!sim) limparSelecao(); atualizarHUD(); },
     menu: () => { menu.tela = 'modo'; ajustarMenu(); abrir('#mInicio'); },
-    jogarBot: nivel => { sairOnline(); cfg = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel, lado: 0, pecas: 'basico', tempo: 0 }; iniciar(); }
+    jogarBot: (nivel, pecas) => { sairOnline(); cfg = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel, lado: 0, pecas: pecas || 'basico', tempo: 0 }; iniciar(); }
   });
 
   montarMaos();

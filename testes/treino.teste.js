@@ -28,6 +28,7 @@ T.LICOES.forEach((L, i) => {
     const k = T.KK(n);
     if (acoes.some(a => a.para === k || a.poe === k)) falha(i, 'casa vermelha alcançável ' + n);
   }
+  if (L.livre) { if (!acoes.some(a => a.tipo === 'mover')) falha(i, 'nada para mover'); return; }
   if (!L.ok) return;
   let boas = 0, ruins = 0;
   for (const a of acoes) {
