@@ -8,16 +8,20 @@
   const LIVRE = { S: 2, F: 5, G: 4, E: 3.5, C: 4, J: 4, R: 4, M: 4.5, L: 3.5, B: 3, T: 4, A: 4, Y: 3.5, Q: 4.5 };
   // prof: 2 lados (duelo e duplas) | profN: todos contra todos (sem poda, então mais raso)
   const NIVEIS = {
+    // para crianças e quem está começando: olha só 1 jogada e erra bastante de propósito
+    iniciante: { prof: 1, profN: 1, ruido: 30, tempo: 300 },
     facil: { prof: 2, profN: 1, ruido: 9, tempo: 600 },
     normal: { prof: 3, profN: 2, ruido: 2, tempo: 1500 },
     dificil: { prof: 5, profN: 3, ruido: 0.5, tempo: 2500 },
     // o mais forte possível: busca funda, sem erro de propósito e mais tempo para pensar
-    impossivel: { prof: 9, profN: 4, ruido: 0, tempo: 6000 }
+    impossivel: { prof: 9, profN: 4, ruido: 0, tempo: 6000 },
+    // vai direto na sua Rainha: valoriza muito cercar a do rival
+    agressivo: { prof: 4, profN: 2, ruido: 1, tempo: 1800, ataque: 2.2 }
   };
 
   const agora = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const pausa = () => new Promise(r => setTimeout(r, 0));
-  let prazo = 0, estourou = false, nos = 0, geracao = 0;
+  let prazo = 0, estourou = false, nos = 0, geracao = 0, quemPensa = -1, ataque = 1;
 
   function distancia(a, b) {
     const A = R.deChave(a), B = R.deChave(b);
@@ -47,7 +51,7 @@
         sois.push(ks, c);
         let viz = 0;
         for (let i = 0; i < 6; i++) if (e.cel.has(ks + VIZ[i])) viz++;
-        f[c] -= PERIGO[viz];
+        f[c] -= PERIGO[viz] * (c === quemPensa ? 1 : ataque);
         const presa = art.has(ks) || R.topo(e, ks).t !== 'S' || !temSaida(e, ks);
         if (viz >= 4 || presa) f[c] -= 3 + viz * 1.5;
         if (!presa) f[c] += P.solLivre;
@@ -150,6 +154,7 @@
   async function escolher(e, nivel, vistas) {
     const cfg = NIVEIS[nivel] || NIVEIS.normal;
     const minha = ++geracao, eu = e.vez, multi = e.n > 2;
+    quemPensa = eu; ataque = cfg.ataque || 1;
     const lista = R.acoes(e);
     if (lista.length <= 1) return lista[0] || null;
     ordenar(e, lista);
@@ -226,6 +231,7 @@
     ordenar(e, lista);
     lista.splice(lista.indexOf(jogada), 1); lista.unshift(jogada);
     const minha = ++geracao;
+    quemPensa = -1; ataque = 1;
     prazo = agora() + (tempo || 2500); estourou = false; nos = 0;
     let fatia = agora(), res = null;
     for (let prof = 1; prof <= 8 && !estourou; prof++) {

@@ -909,8 +909,11 @@
   // o navegador só libera áudio depois do primeiro clique ou tecla
   let houveGesto = false;
   for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => { if (!houveGesto) { houveGesto = true; Sons.liberar(); } }, { capture: true });
+  const TREME = { erro: 40, vez: 25, vitoria: [60, 40, 60, 40, 160], derrota: 280, empate: [80, 60, 80] };
+  const toque = matchMedia('(pointer: coarse)').matches;
   function som(tipo, bicho) {
     if (RAPIDO || !houveGesto) return;
+    if (toque && TREME[tipo] && navigator.vibrate) { try { navigator.vibrate(TREME[tipo]); } catch (err) { /* sem vibração */ } }
     Sons.tocar(tipo, bicho);
   }
 
@@ -1010,7 +1013,7 @@
     const quem = nomeAssento(R.assento(estado));
     if (jogoAtivo && fim) nome = 'Fim de jogo';
     else if (jogoAtivo) {
-      nome = treino() ? 'Treino' : 'Vez de ' + quem;
+      nome = treino() ? 'Treino' : cfg.modo === 'replay' ? 'Replay: vez de ' + quem : 'Vez de ' + quem;
       if (pendente) { nome = 'Sua jogada'; dica = 'Clique na peça de novo para confirmar (' + faltaConfirmar + ')'; }
       else if (travado()) dica = quem + ' está pensando…';
       else if (sel && sel.tipo === 'mao') dica = sel.t === 'S' && obrigaSol() ? preencher(estado.sois[v].length ? 'Coloque {o:S} segund{o:S} {S} do time' : '4ª jogada: coloque {o:S} {seu:S} {S}') : 'Escolha onde colocar: ' + INFO[sel.t].nome;
@@ -1202,7 +1205,15 @@
   // ---------- fluxo da partida ----------
   const foto = () => ({ estado: R.clonar(estado), vistas: new Map(vistas), passes });
 
+  let lances = [];
+  const mesmaAcao = (a, b) => {
+    for (const x in a) if (x !== 'n' && x !== 'j' && JSON.stringify(a[x]) !== JSON.stringify(b[x])) return false;
+    for (const x in b) if (x !== 'n' && x !== 'j' && !(x in a)) return false;
+    return true;
+  };
+  const anotar = a => { if (a.tipo !== 'tempo' && lances) { const i = R.acoes(estado).findIndex(x => mesmaAcao(x, a)); if (i < 0) lances = null; else lances.push(i); } };
   async function executar(a) {
+    anotar(a);
     ocupado = true;
     limparSelecao();
     animando = true;
@@ -1395,6 +1406,16 @@
       return proximoTurno();
     }
     passes = 0;
+    if (cfg.modo === 'replay') {
+      ocupado = true; atualizarHUD();
+      await espera(lances.length ? 1 : 1.6);
+      if (id !== partida) return;
+      const i = cfg.fila.shift(), a = i === undefined ? null : R.acoes(estado)[i];
+      if (!a) { avisar('Fim do replay.'); return; }
+      await executar(a);
+      if (id === partida) proximoTurno();
+      return;
+    }
     if (remoto()) {
       ocupado = true; atualizarHUD();
       let a = null;
@@ -1490,6 +1511,7 @@
     $('#fimTitulo').textContent = titulo;
     $('#fimTitulo').style.color = f === R.EMPATE ? '' : JOG[f].css;
     $('#fimTexto').textContent = texto;
+    $('#bReplay').classList.toggle('oculto-b', !lances || !lances.length || treino() || cfg.modo === 'replay');
     $('#fimAnalise').textContent = analisa() ? resumoAnalise() : '';
     abrir('#mFim');
   }
@@ -1504,6 +1526,7 @@
     if (estado.fim !== null) return;
     a = conferir(a && a.a ? a : { a, t: 0 });
     if (!a) return;
+    anotar(a);
     if (a.tipo === 'tempo') perdeuTempo = estado.vez;
     R.aplicar(estado, a);
     const s = R.assinatura(estado), n = (vistas.get(s) || 0) + 1;
@@ -1518,7 +1541,7 @@
     montarMaos();
     zerarRelogios();
     relBase = hora || agoraServidor(); tempoAvisado = -1;
-    historico = []; vistas = new Map(); passes = 0; motivoEmpate = ''; notas = []; esconderLance();
+    historico = []; vistas = new Map(); passes = 0; motivoEmpate = ''; notas = []; esconderLance(); lances = [];
     if (Array.isArray(refazer)) for (const a of refazer) refazerJogada(a);
     filaRemota.length = 0; esperandoRemoto = null; pendente = null;
     sel = null; alvos = new Map(); marcDes = 0; focoFim = false;
@@ -1528,6 +1551,8 @@
     limparPecas();
     sincronizar();
     fechar('#mInicio'); fechar('#mFim'); fechar('#mRegras');
+    // 1ª partida no celular: explica os toques
+    if (toque && (cfg.modo === 'cpu' || cfg.modo === '2p')) { try { if (!localStorage.getItem('hexastra.dicaToque')) { localStorage.setItem('hexastra.dicaToque', '1'); setTimeout(() => avisar(['Como jogar no celular:', 'Toque num bicho da reserva e depois numa casa acesa para colocar.', 'Toque numa peça sua para ver para onde ela anda.', 'Toque no seu nome, embaixo, para abrir ou fechar a reserva.', 'O i piscando mostra o que a peça escolhida faz.']), 900); } } catch (err) { /* sem armazenamento */ } }
     $('#bVoltar').classList.remove('oculto-b');
     atualizarHUD();
     if (!Array.isArray(refazer)) som('inicio');
@@ -1661,6 +1686,17 @@
     iniciar(null, k ? horaChave(k) : 0);
   });
   $('#bVerMesa').addEventListener('click', () => fechar('#mFim'));
+  $('#bReplay').addEventListener('click', async () => {
+    if (!lances || !lances.length) return;
+    const cod = [cfg.jogo, cfg.lados, estado.pecas].concat(lances.map(i => i.toString(36))).join('-');
+    const url = location.origin + location.pathname + '?replay=' + cod;
+    som('sel');
+    try {
+      if (toque && navigator.share) { await navigator.share({ title: 'Hexastra: replay', text: 'Olha essa partida de Hexastra!', url }); return; }
+      await navigator.clipboard.writeText(url);
+      avisar('Link do replay copiado! Mande para quem quiser assistir.');
+    } catch (err) { if (err && err.name !== 'AbortError') avisar('Não deu para copiar. Link: ' + url); }
+  });
   $('#bFimMenu').addEventListener('click', () => { fechar('#mFim'); abrir('#mInicio'); });
   const NOME_SOM = { tudo: 'Som: com música', efeitos: 'Som: sem música', nada: 'Som: desligado' };
   const rotuloSom = () => { $('#bSom').textContent = NOME_SOM[modoSom]; };
@@ -2045,7 +2081,7 @@
         const rot = document.createElement('span');
         rot.className = 'rot'; rot.textContent = 'Pôr bot:';
         caixa.appendChild(rot);
-        for (const v of ['facil', 'normal', 'dificil', 'impossivel']) caixa.appendChild(botao(NOME_NIVEL[v], 'Adicionar bot ' + NOME_NIVEL[v], () => adicionarBot(v, s)));
+        for (const v of ['iniciante', 'facil', 'normal', 'dificil', 'impossivel', 'agressivo']) caixa.appendChild(botao(NOME_NIVEL[v], 'Adicionar bot ' + NOME_NIVEL[v], () => adicionarBot(v, s)));
       }
       if (caixa.children.length) { li.classList.add('combot'); li.appendChild(caixa); }
       lista.appendChild(li);
@@ -2136,7 +2172,7 @@
   segmento('#salaJogo', v => mudarRegraSala('jogo', v));
   segmento('#salaPecas', v => { if (v === 'todas') mudarRegraSala('pecas', 'todas'); else abrirPecas(ON.pecas, x => mudarRegraSala('pecas', x)); });
   segmento('#salaTempo', v => mudarRegraSala('tempo', v));
-  const NOME_NIVEL = { facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', impossivel: 'Impossível' };
+  const NOME_NIVEL = { iniciante: 'Iniciante', agressivo: 'Agressivo', facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', impossivel: 'Impossível' };
   function adicionarBot(nivel, s) {
     if (!ON.host || ON.jogando || !(s >= 0 && s < ON.vagas) || ON.jogadores[s]) return;
     const id = 'b' + Math.random().toString(36).slice(2, 6);
@@ -2663,6 +2699,11 @@
     const codigo = params.get('sala').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), r = lerRetomar();
     // recarregou a página do link: volta direto para a partida
     if (r && r.codigo === codigo) retomar(); else entrarSala(codigo, '');
+  }
+  if (params.has('replay')) {
+    const p = params.get('replay').split('-'), jogo = ['duelo', 'duplas', 'todos'].includes(p[0]) ? p[0] : 'duelo';
+    cfg = { jogo, lados: Number(p[1]) || 4, modo: 'replay', nivel: 'normal', lado: 0, pecas: p[2] || 'todas', tempo: 0, fila: p.slice(3).map(x => parseInt(x, 36)).filter(n => n >= 0) };
+    iniciar();
   }
   if (params.has('demo')) { cfg = { jogo: params.get('jogo') || 'duelo', lados: Number(params.get('lados') || 4), modo: 'demo', nivel: params.get('demo') || 'normal', lado: 0 }; iniciar(); }
 })();

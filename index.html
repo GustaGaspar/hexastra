@@ -3,7 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Hexastra</title>
+<title>Hexastra: duelo de bichos sem tabuleiro</title>
+<meta name="description" content="Jogo de estratégia grátis no navegador: cerque a Rainha rival pelos 6 lados. Contra o computador, na mesma tela ou online com amigos.">
+<meta name="theme-color" content="#05060f">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Hexastra: duelo de bichos sem tabuleiro">
+<meta property="og:description" content="Cerque a Rainha rival pelos 6 lados. Jogue grátis no navegador, contra o computador ou com amigos.">
+<meta property="og:image" content="https://gustagaspar.github.io/hexastra/previa.jpg">
+<meta property="og:url" content="https://gustagaspar.github.io/hexastra/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <style>
   :root {
     --fundo: #05060f; --painel: rgba(13, 17, 42, .76); --painel2: rgba(30, 37, 84, .55);
@@ -283,7 +296,8 @@
     .marca span { display: none; }
     #topo { padding: 10px 8px; }
     .acoes { gap: 2px; padding: 4px; }
-    .acoes button { padding: 7px 8px; font-size: 12px; }
+    .acoes button { padding: 10px 10px; font-size: 13px; min-height: 40px; }
+    .seg button, .linhaB button { min-height: 42px; }
     #vez { top: 58px; max-width: 92vw; }
     /* celular: reservas grandes embaixo, em 2 linhas; toque no nome esconde */
     .mao { top: auto; transform: none; left: 8px !important; right: 8px !important; width: auto; flex-direction: column; align-items: stretch; padding: 8px; gap: 6px; border-radius: 16px; }
@@ -447,7 +461,7 @@
           <div class="seg" id="segTempo"><button data-v="0" class="on">Sem limite</button><button data-v="3">3 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
           <p class="dica">Como no xadrez: o seu relógio só corre na sua vez. Se zerar, você perde.</p></div>
         <div class="grupo" id="gNivel"><label>Dificuldade</label>
-          <div class="seg" id="segNivel"><button data-v="facil">Fácil</button><button data-v="normal" class="on">Normal</button><button data-v="dificil">Difícil</button><button data-v="impossivel">Impossível</button></div></div>
+          <div class="seg" id="segNivel"><button data-v="iniciante">Iniciante</button><button data-v="facil">Fácil</button><button data-v="normal" class="on">Normal</button><button data-v="dificil">Difícil</button><button data-v="impossivel">Impossível</button><button data-v="agressivo" title="Joga para cercar a sua Rainha o mais rápido possível">Agressivo</button></div></div>
         <div class="grupo" id="gLado"><label>Você joga com</label>
           <div class="seg" id="segLado"></div></div>
         <div class="grupo oculto-b" id="gSala"><label>Sala</label>
@@ -545,20 +559,20 @@
     <div id="fimTitulo"></div>
     <p id="fimTexto"></p>
     <p id="fimAnalise"></p>
-    <div class="linhaB"><button class="primario" id="bDeNovo">Jogar de novo</button><button id="bVerMesa">Ver a mesa</button><button id="bVoltarSala" class="oculto-b">Voltar à sala</button><button id="bFimMenu">Menu</button></div>
+    <div class="linhaB"><button class="primario" id="bDeNovo">Jogar de novo</button><button id="bVerMesa">Ver a mesa</button><button id="bReplay" class="oculto-b" title="Copiar um link para assistir esta partida">Compartilhar replay</button><button id="bVoltarSala" class="oculto-b">Voltar à sala</button><button id="bFimMenu">Menu</button></div>
   </div>
 </div>
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=44"></script>
-<script src="lib/three.min.js?v=44"></script>
-<script src="desenhos.js?v=44"></script>
-<script src="fundos.js?v=44"></script>
-<script src="sons.js?v=44"></script>
-<script src="regras.js?v=44"></script>
-<script src="ia.js?v=44"></script>
-<script src="treino.js?v=44"></script>
-<script src="jogo.js?v=44"></script>
+<script src="config.js?v=45"></script>
+<script src="lib/three.min.js?v=45"></script>
+<script src="desenhos.js?v=45"></script>
+<script src="fundos.js?v=45"></script>
+<script src="sons.js?v=45"></script>
+<script src="regras.js?v=45"></script>
+<script src="ia.js?v=45"></script>
+<script src="treino.js?v=45"></script>
+<script src="jogo.js?v=45"></script>
 </body>
 </html>
