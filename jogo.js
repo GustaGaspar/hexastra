@@ -1302,7 +1302,7 @@
     if (m.ganhava) return 'Você tinha vitória garantida e deixou escapar.';
     if (m.perdido) return m.perdeJa ? preencher('O rival cerca {o:S} {seu:S} {S} na próxima jogada!') : 'Agora o rival tem vitória garantida.';
     if (m.meuDepois > m.meuAntes && m.meuDepois > m.meuIdeal) return preencher('{O:S} {seu:S} {S} ficou com ' + m.meuDepois + ' vizinhos. Perigo!');
-    if (m.pecaPresa) return 'A peça nova entrou num lugar onde fica travada.';
+    if (m.pecaPresa) return 'Essa jogada deixou uma peça sua travada.';
     if (m.travouMeu) return 'Você travou ' + (m.travouMeu > 1 ? m.travouMeu + ' peças suas.' : 'uma peça sua.');
     if (m.soltouDele) return 'Soltou uma peça rival que estava travada.';
     if (m.deleIdeal > m.deleDepois) return preencher('A melhor jogada encostava mais uma peça n{o:S} {S} rival.');
