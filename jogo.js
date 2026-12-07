@@ -800,6 +800,7 @@
   };
   function clique(x, y) {
     const h = apontar(x, y);
+    if (h) recolherMaos();
     // online: clicar de novo na peça jogada confirma
     if (pendente) { if (h && h.k === casaPendente()) confirmarJogada(); return; }
     if (!podeJogar()) {
@@ -925,10 +926,10 @@
       el.className = 'mao vidro'; el.id = 'mao' + c;
       el.style.setProperty('--c', JOG[c].css);
       el.classList.toggle('recolhida', recolhidas.has(c));
-      el.innerHTML = `<button class="cab" title="Mostrar ou esconder as peças"><i></i><span>${nomeLado(c)}</span><span class="rel"></span><small></small><b class="seta">▾</b></button><div class="info"><img class="ic" alt=""><div><b></b><p></p></div></div><div class="lista">` +
+      el.innerHTML = `<button class="cab" title="Mostrar ou esconder as peças"><i></i><span>${nomeLado(c)}</span><img class="sel-ic" alt=""><span class="rel"></span><small></small><b class="seta">▾</b></button><div class="info"><img class="ic" alt=""><div><b></b><p></p></div></div><div class="lista">` +
         R.conjunto(estado.pecas).map(t => `<button class="astro" data-t="${t}" title="${INFO[t].nome}">${icone(t, c)}<span class="nome">${INFO[t].nome}</span><span class="qtd"></span></button>`).join('') + '</div>';
       el.querySelectorAll('.astro').forEach(b => {
-        b.addEventListener('click', () => { if (c === estado.vez) selecionarMao(b.dataset.t); });
+        b.addEventListener('click', () => { if (c === estado.vez) { selecionarMao(b.dataset.t); if (sel && sel.tipo === 'mao') recolherMaos(); } });
         b.addEventListener('mouseenter', () => { cartaoHover = { t: b.dataset.t, c }; atualizarCartao(); });
         b.addEventListener('mouseleave', () => { cartaoHover = null; atualizarCartao(); });
       });
@@ -939,6 +940,24 @@
         try { localStorage.setItem('hexastra.recolhidas', JSON.stringify([...recolhidas])); } catch (err) { /* sem armazenamento */ }
       });
       caixa.appendChild(el);
+    }
+  }
+  // jogar na mesa ou escolher na reserva recolhe a reserva (só nesta partida; tocar no nome abre de novo)
+  function recolherMaos() {
+    if (!jogoAtivo) return;
+    for (let c = 0; c < estado.n; c++) {
+      const el = $('#mao' + c);
+      if (el && !el.classList.contains('recolhida')) { recolhidas.add(c); el.classList.add('recolhida'); }
+    }
+  }
+  function iconesEscolha() {
+    for (let c = 0; c < estado.n; c++) {
+      const img = document.querySelector('#mao' + c + ' .sel-ic');
+      if (!img) continue;
+      let t = null;
+      if (sel && c === estado.vez) t = sel.tipo === 'mao' ? sel.t : sel.k !== undefined && sel.tipo !== 'ver' ? (R.topo(estado, sel.k) || {}).t : null;
+      if (t) img.src = iconeURL(t, c);
+      img.classList.toggle('ver', !!t);
     }
   }
   function rotuloMao(c) {
@@ -1006,6 +1025,7 @@
     }
     $('#bDesfazer').disabled = !humano || !historico.length || online();
     $('#bDesfazer').classList.toggle('oculto-b', online() || treino());
+    iconesEscolha();
     $('#bAnalise').classList.toggle('oculto-b', !(jogoAtivo && (cfg.modo === 'cpu' || cfg.modo === '2p') && estado.n === 2));
     $('#confirmar').classList.toggle('escondido', !pendente);
     atualizarCartao();
@@ -1307,26 +1327,28 @@
     selo = { k, nivel, t: 0 };
     som(r.classe === 'capivarada' || r.classe === 'erro' ? 'erro' : 'sel');
   }
-  function esconderLance() { clearTimeout(relogioLance); elLance.classList.remove('ver'); selo = null; elSelo.classList.remove('ver'); }
+  function esconderLance() { clearTimeout(relogioLance); elLance.classList.remove('ver'); selo = null; elSelo.style.opacity = 0; }
   // o selo fica em cima da peça jogada, aparece e some devagar
   const vSelo = new T.Vector3();
   function atualizarSelo(dt) {
     if (!selo) return;
     selo.t += dt;
-    if (selo.t > 3.4) { elSelo.classList.remove('ver'); if (selo.t > 4) selo = null; return; }
+    const op = Math.min(1, selo.t / 0.3, Math.max(0, (4 - selo.t) / 0.5));
+    elSelo.style.opacity = op;
+    elSelo.style.transform = 'translate(-50%, -100%) scale(' + (0.6 + 0.4 * Math.min(1, selo.t / 0.3)) + ')';
+    if (selo.t > 4) { selo = null; elSelo.style.opacity = 0; return; }
     vSelo.copy(pos(selo.k, selo.nivel)); vSelo.y += 0.75;
     vSelo.project(cam);
     const r = canvas.getBoundingClientRect();
     elSelo.style.left = (r.left + (vSelo.x + 1) / 2 * r.width) + 'px';
     elSelo.style.top = (r.top + (1 - vSelo.y) / 2 * r.height) + 'px';
-    elSelo.classList.add('ver');
   }
   async function analisarLance(antes, a) {
     if (!analisa()) return;
     const id = partida, n = historico.length, eu = antes.vez, nivel = Math.max(0, alturaEm(a.para) - 1);
     const nome = cfg.modo === '2p' ? nomeLado(eu) : '';
     const pedido = ++pedidoAn;
-    const r = await new Promise(res => { respostasAn.set(pedido, res); analista.postMessage({ id: pedido, estado: R.clonar(antes), analisar: a, tempo: 2200 }); });
+    const r = await new Promise(res => { respostasAn.set(pedido, res); analista.postMessage({ id: pedido, estado: R.clonar(antes), analisar: a, tempo: 1200 }); });
     // partida nova ou jogada desfeita: a análise não vale mais
     if (!r || id !== partida || historico.length < n || !CLASSES[r.classe]) return;
     notas.push({ n, lado: eu, perda: r.perda, classe: r.classe });

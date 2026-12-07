@@ -200,6 +200,8 @@
   .mao .lista { transition: opacity .3s; }
   .mao.recolhida .lista { display: none !important; }
   .mao.recolhida { width: auto !important; }
+  .mao .sel-ic { width: 0; height: 26px; opacity: 0; transition: opacity .3s, width .3s; flex: none; filter: drop-shadow(0 0 6px var(--c)); }
+  .mao.recolhida .sel-ic.ver { width: 26px; opacity: 1; }
 
   /* cartão do astro e avisos */
   #cartao { position: fixed; left: 50%; bottom: 18px; transform: translate(-50%, 0); width: min(540px, calc(100vw - 420px)); min-width: 300px; padding: 12px 16px;
@@ -257,8 +259,7 @@
   #lance.ver { opacity: 1; transform: translate(-50%, 0); }
   #lance .ln-s { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--cl); color: #fff; font-weight: 800; font-size: 17px; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
   #lance b { color: var(--cl); font-size: 15px; } #lance p { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--txt2); } #lance .ln-m { color: var(--txt); }
-  #selo { position: fixed; z-index: 5; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--cl); color: #fff; font-weight: 800; font-size: 15px; box-shadow: 0 3px 10px rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.85); pointer-events: none; opacity: 0; transform: translate(-50%, -50%) scale(.6); transition: opacity .3s, transform .3s; }
-  #selo.ver { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+  #selo { position: fixed; z-index: 5; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--cl); color: #fff; font-weight: 800; font-size: 15px; box-shadow: 0 3px 10px rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.85); pointer-events: none; opacity: 0; transform: translate(-50%, -100%) scale(.6); }
   body.treino #lance, body.treino #selo { display: none; }
   #semGL { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 20; background: var(--fundo); font-size: 16px; line-height: 1.6; }
 
@@ -534,14 +535,14 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=40"></script>
-<script src="lib/three.min.js?v=40"></script>
-<script src="desenhos.js?v=40"></script>
-<script src="fundos.js?v=40"></script>
-<script src="sons.js?v=40"></script>
-<script src="regras.js?v=40"></script>
-<script src="ia.js?v=40"></script>
-<script src="treino.js?v=40"></script>
-<script src="jogo.js?v=40"></script>
+<script src="config.js?v=41"></script>
+<script src="lib/three.min.js?v=41"></script>
+<script src="desenhos.js?v=41"></script>
+<script src="fundos.js?v=41"></script>
+<script src="sons.js?v=41"></script>
+<script src="regras.js?v=41"></script>
+<script src="ia.js?v=41"></script>
+<script src="treino.js?v=41"></script>
+<script src="jogo.js?v=41"></script>
 </body>
 </html>
