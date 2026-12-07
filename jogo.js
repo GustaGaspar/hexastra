@@ -1211,17 +1211,19 @@
   }
 
   // ---------- fluxo da partida ----------
-  const foto = () => ({ estado: R.clonar(estado), vistas: new Map(vistas), passes });
-
-  let lances = [];
-  const mesmaAcao = (a, b) => {
-    for (const x in a) if (x !== 'n' && x !== 'j' && JSON.stringify(a[x]) !== JSON.stringify(b[x])) return false;
-    for (const x in b) if (x !== 'n' && x !== 'j' && !(x in a)) return false;
-    return true;
-  };
-  const anotar = a => { if (a.tipo !== 'tempo' && lances) { const i = R.acoes(estado).findIndex(x => mesmaAcao(x, a)); if (i < 0) lances = null; else lances.push(i); } };
+  // replay: guarda as jogadas que valeram (desfazer tira as que voltaram)
+  let registro = [];
+  const foto = () => ({ estado: R.clonar(estado), vistas: new Map(vistas), passes, nreg: registro.length });
+  // o link só existe se refazer as jogadas der exatamente a mesa atual
+  function linkReplay() {
+    if (!registro.length || treino() || cfg.modo === 'replay') return null;
+    let r = null;
+    try { r = R.gravarReplay(estado.modo, estado.modo === 'todos' ? estado.n : 4, estado.pecas, registro); } catch (err) { r = null; }
+    if (!r || R.mesa(r.estado) !== R.mesa(estado)) return null;
+    return location.origin + location.pathname + '?replay=v2-' + [estado.modo, estado.modo === 'todos' ? estado.n : 4, estado.pecas].concat(r.cod).join('-');
+  }
   async function executar(a) {
-    anotar(a);
+    registro.push(a);
     ocupado = true;
     limparSelecao();
     animando = true;
@@ -1416,10 +1418,12 @@
     passes = 0;
     if (cfg.modo === 'replay') {
       ocupado = true; atualizarHUD();
-      await espera(lances.length ? 1 : 1.6);
+      await espera(registro.length ? 1 : 1.6);
       if (id !== partida) return;
-      const i = cfg.fila.shift(), a = i === undefined ? null : R.acoes(estado)[i];
-      if (!a) { avisar('Fim do replay.'); return; }
+      const tok = cfg.fila.shift();
+      // v2: posição na lista ordenada (links antigos usavam a ordem interna, que não era confiável)
+      const a = tok === undefined ? null : tok === 'T' ? { tipo: 'tempo', j: estado.jogada } : (cfg.v2 ? R.acoesOrdenadas(estado) : R.acoes(estado))[parseInt(tok, 36)];
+      if (!a) { avisar(tok === undefined ? 'Fim do replay.' : 'Este link de replay está incompleto.'); return; }
       await executar(a);
       if (id === partida) proximoTurno();
       return;
@@ -1463,7 +1467,7 @@
     if (!podeJogar() || !historico.length || online() || treino()) return;
     limparSelecao();
     const f = historico.pop();
-    estado = f.estado; vistas = f.vistas; passes = f.passes;
+    estado = f.estado; vistas = f.vistas; passes = f.passes; registro.length = f.nreg;
     notas = notas.filter(x => x.n <= historico.length); esconderLance();
     sincronizar();
     proximoTurno();
@@ -1519,7 +1523,7 @@
     $('#fimTitulo').textContent = titulo;
     $('#fimTitulo').style.color = f === R.EMPATE ? '' : JOG[f].css;
     $('#fimTexto').textContent = texto;
-    $('#bReplay').classList.toggle('oculto-b', !lances || !lances.length || treino() || cfg.modo === 'replay');
+    $('#bReplay').classList.toggle('oculto-b', !linkReplay());
     $('#fimAnalise').textContent = analisa() ? resumoAnalise() : '';
     abrir('#mFim');
   }
@@ -1534,7 +1538,7 @@
     if (estado.fim !== null) return;
     a = conferir(a && a.a ? a : { a, t: 0 });
     if (!a) return;
-    anotar(a);
+    registro.push(a);
     if (a.tipo === 'tempo') perdeuTempo = estado.vez;
     R.aplicar(estado, a);
     const s = R.assinatura(estado), n = (vistas.get(s) || 0) + 1;
@@ -1549,7 +1553,8 @@
     montarMaos();
     zerarRelogios();
     relBase = hora || agoraServidor(); tempoAvisado = -1;
-    historico = []; vistas = new Map(); passes = 0; motivoEmpate = ''; notas = []; esconderLance(); lances = [];
+    historico = []; vistas = new Map(); passes = 0; motivoEmpate = ''; notas = []; esconderLance(); registro = [];
+    if (cfg.modo === 'replay') cfg.fila = cfg.tokens.slice();
     if (Array.isArray(refazer)) for (const a of refazer) refazerJogada(a);
     filaRemota.length = 0; esperandoRemoto = null; pendente = null;
     sel = null; alvos = new Map(); marcDes = 0; focoFim = false;
@@ -1695,9 +1700,8 @@
   });
   $('#bVerMesa').addEventListener('click', () => fechar('#mFim'));
   $('#bReplay').addEventListener('click', async () => {
-    if (!lances || !lances.length) return;
-    const cod = [cfg.jogo, cfg.lados, estado.pecas].concat(lances.map(i => i.toString(36))).join('-');
-    const url = location.origin + location.pathname + '?replay=' + cod;
+    const url = linkReplay();
+    if (!url) return;
     som('sel');
     try {
       if (toque && navigator.share) { await navigator.share({ title: 'Hexastra: replay', text: 'Olha essa partida de Hexastra!', url }); return; }
@@ -2573,7 +2577,7 @@
     levantar(casaPendente(), false);
     pendente = null;
     const f = historico.pop();
-    estado = f.estado; vistas = f.vistas; passes = f.passes;
+    estado = f.estado; vistas = f.vistas; passes = f.passes; registro.length = f.nreg;
     sincronizar();
   }
   async function tempoEsgotado() {
@@ -2701,7 +2705,7 @@
     R, pos, cam, visao, pecas, executar,
     get estado() { return estado; }, get ocupado() { return ocupado; }, get tempos() { return tempos; }, get sel() { return sel; }, get alvos() { return alvos; },
     iniciar: c => { cfg = Object.assign({ jogo: 'duelo', lados: 4, modo: '2p', nivel: 'normal', lado: 0 }, c); iniciar(); },
-    selecionarMao, clique, jogar, desfazerJogada
+    selecionarMao, clique, jogar, desfazerJogada, linkReplay
   };
   if (params.has('sala')) {
     const codigo = params.get('sala').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), r = lerRetomar();
@@ -2709,8 +2713,10 @@
     if (r && r.codigo === codigo) retomar(); else entrarSala(codigo, '');
   }
   if (params.has('replay')) {
-    const p = params.get('replay').split('-'), jogo = ['duelo', 'duplas', 'todos'].includes(p[0]) ? p[0] : 'duelo';
-    cfg = { jogo, lados: Number(p[1]) || 4, modo: 'replay', nivel: 'normal', lado: 0, pecas: p[2] || 'todas', tempo: 0, fila: p.slice(3).map(x => parseInt(x, 36)).filter(n => n >= 0) };
+    const p = params.get('replay').split('-'), v2 = p[0] === 'v2';
+    if (v2) p.shift();
+    const jogo = ['duelo', 'duplas', 'todos'].includes(p[0]) ? p[0] : 'duelo';
+    cfg = { jogo, lados: Number(p[1]) || 4, modo: 'replay', nivel: 'normal', lado: 0, pecas: p[2] || 'todas', tempo: 0, v2, tokens: p.slice(3).filter(x => /^(T|[0-9a-z]+)$/.test(x)), fila: [] };
     iniciar();
   }
   if (params.has('demo')) { cfg = { jogo: params.get('jogo') || 'duelo', lados: Number(params.get('lados') || 4), modo: 'demo', nivel: params.get('demo') || 'normal', lado: 0 }; iniciar(); }

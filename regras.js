@@ -657,10 +657,42 @@
     return e.vez + '|' + e.vivo.map(Number).join('') + '|' + partes.join(',');
   }
 
+  // ---------- replay ----------
+  // A lista de ações sai na ordem interna da mesa, que muda com desfazer e até com consultas.
+  // Ordenada por um texto fixo, a mesma posição dá sempre a mesma lista.
+  const chaveAcao = a => [a.tipo, a.t, a.de, a.para, a.leva, a.poe, a.troca ? 1 : '', a.de2, a.para2, a.ctrl].join('|');
+  function acoesOrdenadas(e) {
+    return acoes(e).map(a => [chaveAcao(a), a]).sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).map(x => x[1]);
+  }
+  // quem não tem jogada passa a vez sozinho (o jogo faz isso sem guardar)
+  function passarSemJogada(e) {
+    for (let g = 0; e.fim === null && g < 8; g++) { const l = acoes(e); if (l[0].tipo !== 'passar') return true; aplicar(e, l[0]); }
+    return e.fim === null ? acoes(e)[0].tipo !== 'passar' : false;
+  }
+  // jogadas feitas -> código curto (a posição de cada uma na lista ordenada). null se alguma não existir
+  function gravarReplay(modo, lados, pecas, feitas) {
+    const e = novoEstado(modo, lados, pecas), cod = [];
+    for (const a of feitas) {
+      if (!passarSemJogada(e)) return null;
+      if (a.tipo === 'tempo') { cod.push('T'); aplicar(e, { tipo: 'tempo' }); continue; }
+      const lista = acoesOrdenadas(e), ch = chaveAcao(a), i = lista.findIndex(x => chaveAcao(x) === ch);
+      if (i < 0) return null;
+      cod.push(i.toString(36));
+      aplicar(e, lista[i]);
+    }
+    return { cod, estado: e };
+  }
+  // texto da mesa (para conferir se o replay chega na mesma posição)
+  function mesa(e) {
+    const partes = [];
+    e.cel.forEach((pilha, k) => partes.push(k + ':' + pilha.map(p => p.c + p.t).join('')));
+    return partes.sort().join(',');
+  }
+
   const api = {
     DIRS, VIZ, CENTRO, ORDEM, QTD, SOBE, NEUTRO, EMPATE, cfg, chave, deChave, novoEstado, motivoNaoLeva, motivosNaoLeva, motivosPreso, clonar, topo, dono, assento, proximoLado,
     CONJUNTOS, conjunto, articulacoes, solObrigatorio, solProibido, desliza, locaisPor, motivoPreso, movimentos, caminho, acoes, cercado, solCercado,
-    aplicar, desfazer, assinatura
+    aplicar, desfazer, assinatura, acoesOrdenadas, gravarReplay, mesa
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else raiz.Regras = api;
 })(typeof window !== 'undefined' ? window : globalThis);
