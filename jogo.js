@@ -926,13 +926,15 @@
       el.className = 'mao vidro'; el.id = 'mao' + c;
       el.style.setProperty('--c', JOG[c].css);
       el.classList.toggle('recolhida', recolhidas.has(c));
-      el.innerHTML = `<button class="cab" title="Mostrar ou esconder as peças"><i></i><span>${nomeLado(c)}</span><img class="sel-ic" alt=""><span class="rel"></span><small></small><b class="seta">▾</b></button><div class="info"><img class="ic" alt=""><div><b></b><p></p></div></div><div class="lista">` +
+      el.innerHTML = `<button class="cab" title="Mostrar ou esconder as peças"><i></i><span>${nomeLado(c)}</span><img class="sel-ic" alt=""><span class="info-b" role="button" aria-label="Ver o que a peça faz">i</span><span class="rel"></span><small></small><b class="seta">▾</b></button><div class="info"><img class="ic" alt=""><div><b></b><p></p></div></div><div class="lista">` +
         R.conjunto(estado.pecas).map(t => `<button class="astro" data-t="${t}" title="${INFO[t].nome}">${icone(t, c)}<span class="nome">${INFO[t].nome}</span><span class="qtd"></span></button>`).join('') + '</div>';
       el.querySelectorAll('.astro').forEach(b => {
         b.addEventListener('click', () => { if (c === estado.vez) { selecionarMao(b.dataset.t); if (sel && sel.tipo === 'mao') recolherMaos(); } });
         b.addEventListener('mouseenter', () => { cartaoHover = { t: b.dataset.t, c }; atualizarCartao(); });
         b.addEventListener('mouseleave', () => { cartaoHover = null; atualizarCartao(); });
       });
+      // celular: o "i" piscando abre/fecha a explicação da peça escolhida
+      el.querySelector('.info-b').addEventListener('click', ev => { ev.stopPropagation(); infoAberta = !infoAberta; som('sel'); atualizarCartao(); });
       // tocar no nome esconde/mostra a reserva (libera a tela no celular)
       el.querySelector('.cab').addEventListener('click', () => {
         if (recolhidas.has(c)) recolhidas.delete(c); else recolhidas.add(c);
@@ -943,8 +945,9 @@
     }
   }
   // jogar na mesa ou escolher na reserva recolhe a reserva (só nesta partida; tocar no nome abre de novo)
+  const celular = () => matchMedia('(max-width: 900px)').matches;
   function recolherMaos() {
-    if (!jogoAtivo) return;
+    if (!jogoAtivo || !celular()) return;
     for (let c = 0; c < estado.n; c++) {
       const el = $('#mao' + c);
       if (el && !el.classList.contains('recolhida')) { recolhidas.add(c); el.classList.add('recolhida'); }
@@ -958,6 +961,9 @@
       if (sel && c === estado.vez) t = sel.tipo === 'mao' ? sel.t : sel.k !== undefined && sel.tipo !== 'ver' ? (R.topo(estado, sel.k) || {}).t : null;
       if (t) img.src = iconeURL(t, c);
       img.classList.toggle('ver', !!t);
+      const ib = img.nextElementSibling;
+      ib.classList.toggle('ver', !!t);
+      ib.classList.toggle('aberta', !!t && infoAberta);
     }
   }
   function rotuloMao(c) {
@@ -969,6 +975,7 @@
     if (duplas()) return c === cfg.lado % 2 ? 'você + computador' : 'computador';
     return c === cfg.lado ? 'você' : 'computador';
   }
+  let infoAberta = false, infoDe = null;
   function atualizarCartao() {
     let t = null, c = 0;
     if (cartaoHover) { t = cartaoHover.t; c = cartaoHover.c; }
@@ -978,7 +985,11 @@
     // no celular com 3 ou 4 jogadores só a reserva da vez aparece
     const soVez = estado.n > 2 && matchMedia('(max-width: 900px)').matches;
     const alvo = t && jogoAtivo ? (c < R.NEUTRO && !soVez ? c : estado.vez) : -1;
-    document.querySelectorAll('.mao .info').forEach(x => x.classList.remove('ver'));
+    // escolheu outra peça: a explicação do celular volta a ficar fechada
+    const de = t ? t + (sel ? sel.tipo + sel.k : '') : null;
+    if (!cartaoHover && de !== infoDe) { infoDe = de; infoAberta = false; }
+    document.querySelectorAll('.mao .info').forEach(x => { x.classList.remove('ver'); x.classList.toggle('aberta', infoAberta || !!cartaoHover); });
+    document.querySelectorAll('.mao .info-b').forEach(x => x.classList.toggle('aberta', infoAberta));
     if (alvo < 0) return;
     const el = $('#mao' + alvo + ' .info');
     if (!el) return;
