@@ -312,6 +312,13 @@ function conectado(e) {
   ok(R.movimentos(e2, K(1, 0)).every(m => m.de2 === undefined), 'com uma Mosca só, só anda 2');
   const e3 = montar([[0, 0, 'aS'], [1, 0, 'aM'], [1, -1, 'aY'], [-1, 0, 'aY'], [0, 1, 'bS']]);
   ok(R.movimentos(e3, K(1, 0)).some(m => m.de2 !== undefined), 'Mosquito copiando a Mosca divide o passo com uma Mosca');
+  // passa por cima de uma peça, mas sempre termina no chão
+  const e4 = montar([[0, 0, 'aS'], [1, -1, 'bG'], [2, -1, 'bS'], [2, 0, 'bF'], [1, 1, 'aG'], [0, 1, 'aE'], [-1, 1, 'aY']]);
+  const m4 = R.movimentos(e4, K(-1, 1));
+  ok(m4.some(m => m.para === K(1, 0)), 'Mosca entra no buraco passando por cima de uma peça');
+  ok(m4.every(m => !e4.cel.has(m.para)), 'Mosca nunca para em cima de peça');
+  const e5 = montar([[0, 0, 'aS'], [-1, 0, 'aY'], [1, 0, 'bS'], [2, 0, 'bF']]);
+  ok(R.movimentos(e5, K(-1, 0)).some(m => m.para === K(1, -1) || m.para === K(0, -1) || m.para === K(0, 1)), 'Mosca ainda anda 2 pelo chão');
 }
 
 // ---------- Carrapato ----------

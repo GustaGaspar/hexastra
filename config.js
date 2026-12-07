@@ -47,7 +47,7 @@ window.HEXASTRA_CONFIG = {
     // Sobe numa peça sua, anda só por cima das suas e desce num espaço vazio.
     A: { nome: 'Barata', plural: 'Baratas', feminino: true },
 
-    // Anda 2 espaços, ou cada uma das duas anda 1.
+    // Anda 2 espaços (pode passar por cima das peças, mas termina no chão), ou cada uma das duas anda 1.
     Y: { nome: 'Mosca', plural: 'Moscas', feminino: true },
 
     // Anda 1 espaço, ou faz uma jogada com uma peça rival encostada nele.

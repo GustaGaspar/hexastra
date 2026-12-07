@@ -50,7 +50,7 @@
     L: 'Voa por cima do ninho e para exatamente 2 espaços à frente: em cima de uma peça (prende a de baixo) ou no chão encostad{o:L} no ninho.',
     T: 'Fica parad{o:T} e troca de lugar com uma peça vizinha do chão, sem nada em cima, de qualquer cor (vale mesmo em fresta apertada e segurando o ninho). As duas ficam tontas na jogada seguinte. Só anda 1 espaço deslizando se não tiver com quem trocar.',
     A: 'Sobe numa peça sua encostada, anda quantos espaços quiser só por cima de pilhas com peça sua no topo e desce num espaço vazio. Nunca termina em cima do ninho.',
-    Y: 'Anda exatamente 2 espaços deslizando, sem voltar. Com duas {Y+} na mesa, pode mover cada uma 1 espaço na mesma vez.',
+    Y: 'Anda exatamente 2 espaços, sem voltar. Pode passar por cima das peças no caminho, mas tem que terminar no chão (nunca para em cima de peça). Com duas {Y+} na mesa, pode mover cada uma 1 espaço na mesma vez.',
     Q: 'Ou anda 1 espaço deslizando, ou fica parad{o:Q} e faz uma jogada completa com uma peça rival encostada {nele:Q}, com o movimento e o poder dela. A peça controlada fica tonta na jogada seguinte.',
     B: 'Anda 1 espaço, deslizando. Peças rivais encostadas {nele:B} não se movem ({o:S} {S} rival escapa). {C} ou {L} em cima {dele:B} desfaz o nó.'
   };
@@ -1103,6 +1103,7 @@
     }
     if (viz.has('L') && R.VIZ.some(d => k + 2 * d === para)) return 'L';
     if (viz.has('J') && caminhoJoaninha(k, para)) return 'J';
+    if (viz.has('Y') && caminhoMosca(k, para)) return 'Y';
     if (viz.has('A') && caminhoBarata(k, para, R.dono(estado, R.topo(estado, k)))) return 'A';
     return 'M';
   }
@@ -1115,6 +1116,11 @@
         if (b !== k && estado.cel.has(b) && R.VIZ.indexOf(para - b) >= 0) return [k, a, b, para];
       }
     }
+    return null;
+  }
+  // Mosca que passa por cima: sobe na peça do meio e desce no chão
+  function caminhoMosca(k, para) {
+    for (const d of R.VIZ) { const a = k + d; if (estado.cel.has(a) && R.VIZ.indexOf(para - a) >= 0) return [k, a, para]; }
     return null;
   }
   // Barata: menor caminho por cima das pilhas com peça do dono no topo
@@ -1179,6 +1185,8 @@
     // Joaninha e Barata andam casa a casa por cima das peças (não pulam)
     if (mt === 'J' && o.nivel === 0) alto = caminhoJoaninha(a.de, a.para);
     if (mt === 'A') alto = caminhoBarata(a.de, a.para, R.dono(estado, o.p));
+    // Mosca: se não deu pelo chão, anda por cima de uma peça e desce
+    if (mt === 'Y' && a.de2 === undefined && (!cam || cam.length < 3)) { cam = null; alto = caminhoMosca(a.de, a.para); }
     if (alto) {
       const P = alto.map((k, i) => (i === 0 ? ini : i === alto.length - 1 ? fim : pos(k, alturaEm(k))));
       for (let i = 1; i < P.length; i++) {

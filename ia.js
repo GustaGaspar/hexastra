@@ -32,7 +32,7 @@
   // Peça guardada na mão vale conforme o bicho: Formiga guardada é ameaça (não se joga cedo), Aranha vale pouco
   const MAO = { F: 3.5, G: 2, E: 1, C: 2.5, J: 1.5, R: 1.5, M: 1.5, L: 1.5, B: 1.5, T: 1.5, A: 1.5, Y: 1.5, Q: 1.5 };
   // bichos que só andam deslizando no chão: sem saída livre ficam presos
-  const RASTEJA = { S: true, F: true, E: true, Y: true };
+  const RASTEJA = { S: true, F: true, E: true };
   const P = { mao: MAO, preso: 0.5, solLivre: 2.5 };
 
   // consegue deslizar para algum vizinho vazio?

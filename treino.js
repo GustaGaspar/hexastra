@@ -334,9 +334,19 @@
       bom: 'Isso. Quanto mais peças suas emendadas, mais longe {o:A} {A} vai.'
     },
     {
-      cap: 'Avançado: peças extras', titulo: '{O:Y} {Y}: 2 casas, ou as duas juntas',
-      texto: '<p>{O:Y} {i:Y} {Y} desliza <b>exatamente 2 casas</b>.</p>' +
-        '<p>Com as duas {Y+} na mesa, você pode mover <b>cada uma 1 casa</b> na mesma vez.</p>' +
+      cap: 'Avançado: peças extras', titulo: '{O:Y} {Y}: 2 casas, por cima ou pelo chão',
+      texto: '<p>{O:Y} {i:Y} {Y} anda <b>exatamente 2 casas</b>, sem voltar.</p>' +
+        '<p>No caminho ela pode <b>passar por cima</b> de uma peça, mas <b>sempre termina no chão</b>: nunca para em cima de peça nenhuma.</p>' +
+        '<p>Por isso entra em buracos que quem só anda pelo chão não alcança.</p>',
+      meta: 'Leve {o:Y} {Y} para dentro do buraco',
+      pecas: [[0, 0, 'S', B], [1, -1, 'G', P], [2, -1, 'S', P], [2, 0, 'F', P], [1, 1, 'G', B], [0, 1, 'E', B], [-1, 1, 'Y', B]],
+      alvo: [[1, 0]], rastro: [{ de: [-1, 1], para: [1, 0], tipo: 'sobe' }],
+      ok: e => minhaEm(e, 'Y', 1, 0) || 'Leve {o:Y} {Y} para o buraco (casa dourada): 1 passo subindo na peça e 1 descendo.',
+      bom: 'Isso! Subiu numa peça e desceu no buraco, sem parar em cima.'
+    },
+    {
+      cap: 'Avançado: peças extras', titulo: '{O:Y} {Y}: as duas juntas',
+      texto: '<p>Com as duas {Y+} na mesa, você pode mover <b>cada uma 1 casa</b> na mesma vez, pelo chão.</p>' +
         '<p>Como fazer: clique numa {Y}, escolha uma casa vizinha e aperte <b>Andar 1 casa e mover outr{o:Y} {Y}</b>. Depois escolha a casa da outra.</p>',
       meta: 'Mova as duas {Y+} 1 casa cada, na mesma jogada',
       pecas: [[-1, 0, 'Y', B], [0, 0, 'S', B], [1, -1, 'Y', B], [1, 0, 'S', P], [2, 0, 'F', P]],
@@ -373,7 +383,7 @@
     T: [3, 'Troca de lugar e puxa peças para armadilhas.'],
     L: [3, 'Voa 2 casas e prende quem estiver embaixo.'],
     B: [3, 'Trava as peças rivais encostadas.'],
-    Y: [3, 'Anda 2 casas, ou move as duas juntas.'],
+    Y: [3, 'Anda 2 casas (pode passar por cima, mas para no chão), ou move as duas juntas.'],
     A: [3, 'Anda por cima das suas peças.']
   };
 

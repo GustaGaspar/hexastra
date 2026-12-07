@@ -330,13 +330,17 @@
         }
         break;
       case 'Y': {
-        // exatamente 2 casas deslizando, sem voltar
+        // exatamente 2 casas, sem voltar: pode passar por cima das peças, mas sempre termina no chão
+        const hk = altura(e, k), h = x => (x === k ? hk - 1 : altura(e, x));
         for (let i = 0; i < 6; i++) {
           const a = k + VIZ[i];
-          if (cel.has(a) || !desliza(k, a, oc2)) continue;
+          let na;
+          if (cel.has(a)) { if (portao(k, a, hk, h(a) + 1, h)) continue; na = h(a) + 1; }
+          else { if (alto ? portao(k, a, hk, 1, h) : !desliza(k, a, oc2)) continue; na = 1; }
           for (let j = 0; j < 6; j++) {
             const b = a + VIZ[j];
-            if (b !== k && !cel.has(b) && desliza(a, b, oc2)) add({ para: b });
+            if (b === k || cel.has(b)) continue;
+            if (na === 1 ? desliza(a, b, oc2) : !portao(a, b, na, 1, h)) add({ para: b });
           }
         }
         if (!alto && !sub) moscaDupla(e, k, oc, add);
