@@ -290,6 +290,20 @@
   #lance b { color: var(--cl); font-size: 15px; } #lance p { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--txt2); } #lance .ln-m { color: var(--txt); }
   #selo { position: fixed; z-index: 5; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--cl); color: #fff; font-weight: 800; font-size: 15px; box-shadow: 0 3px 10px rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.85); pointer-events: none; opacity: 0; transform: translate(-50%, -100%) scale(.6); }
   body.treino #lance, body.treino #selo { display: none; }
+  /* replay */
+  #barraReplay { position: fixed; left: 50%; top: 84px; transform: translate(-50%, -8px); z-index: 6; display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 14px; opacity: 0; pointer-events: none; transition: opacity .35s, transform .35s; }
+  #barraReplay.ver { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #barraReplay button { min-width: 44px; height: 40px; border: 0; border-radius: 10px; background: rgba(255,255,255,.06); color: var(--txt); font-size: 15px; cursor: pointer; }
+  #barraReplay button:hover:not(:disabled) { background: var(--painel2); }
+  #barraReplay button:disabled { opacity: .3; cursor: default; }
+  #rpTocar { background: var(--cor) !important; color: #111 !important; font-weight: 700; }
+  #rpNum { font-size: 13px; color: var(--txt2); padding: 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #replayLink { display: flex; gap: 6px; margin-top: 12px; }
+  #replayLink.oculto-b { display: none; }
+  #rlTexto { flex: 1; min-width: 0; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--linha); background: rgba(0,0,0,.35); color: var(--txt); font-size: 12.5px; }
+  #replayLink button { padding: 0 14px; border-radius: 10px; border: 0; background: rgba(120,140,255,.26); color: var(--txt); font-weight: 600; cursor: pointer; }
+  #replayLink button.ok { background: #2f9a5c; }
+  @media (max-width: 900px) { #barraReplay { top: 74px; } #rpNum { display: none; } }
   #semGL { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 20; background: var(--fundo); font-size: 16px; line-height: 1.6; }
 
   @media (max-width: 900px) {
@@ -417,6 +431,7 @@
 
 <div id="cartao" class="vidro oculto"><img class="ic" id="cIc" alt=""><div><b id="cNome"></b><p id="cTxt"></p></div></div>
 <div id="aviso" class="vidro"></div>
+<div id="barraReplay" class="vidro"><button id="rpInicio" title="Começo (Home)">⏮</button><button id="rpVoltar" title="Voltar uma jogada (←)">◀</button><button id="rpTocar" title="Tocar/pausar (espaço)">▶</button><button id="rpAvancar" title="Avançar uma jogada (→)">▶▶</button><button id="rpFim" title="Final (End)">⏭</button><span id="rpNum"></span></div>
 
 <div class="modal" id="mInicio">
   <div class="caixa vidro menu-caixa" data-tela="modo">
@@ -559,20 +574,21 @@
     <div id="fimTitulo"></div>
     <p id="fimTexto"></p>
     <p id="fimAnalise"></p>
+    <div id="replayLink" class="oculto-b"><input id="rlTexto" readonly aria-label="Link do replay"><button id="rlCopiar">Copiar</button><button id="rlEnviar" class="oculto-b">Enviar</button></div>
     <div class="linhaB"><button class="primario" id="bDeNovo">Jogar de novo</button><button id="bVerMesa">Ver a mesa</button><button id="bReplay" class="oculto-b" title="Copiar um link para assistir esta partida">Compartilhar replay</button><button id="bVoltarSala" class="oculto-b">Voltar à sala</button><button id="bFimMenu">Menu</button></div>
   </div>
 </div>
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=47"></script>
-<script src="lib/three.min.js?v=47"></script>
-<script src="desenhos.js?v=47"></script>
-<script src="fundos.js?v=47"></script>
-<script src="sons.js?v=47"></script>
-<script src="regras.js?v=47"></script>
-<script src="ia.js?v=47"></script>
-<script src="treino.js?v=47"></script>
-<script src="jogo.js?v=47"></script>
+<script src="config.js?v=48"></script>
+<script src="lib/three.min.js?v=48"></script>
+<script src="desenhos.js?v=48"></script>
+<script src="fundos.js?v=48"></script>
+<script src="sons.js?v=48"></script>
+<script src="regras.js?v=48"></script>
+<script src="ia.js?v=48"></script>
+<script src="treino.js?v=48"></script>
+<script src="jogo.js?v=48"></script>
 </body>
 </html>
