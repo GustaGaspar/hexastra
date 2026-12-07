@@ -921,6 +921,8 @@
     const caixa = $('#maos');
     caixa.innerHTML = '';
     document.body.classList.toggle('multi', estado.n > 2);
+    // PC: o tamanho dos bichos depende de quantos tipos cabem na altura da tela
+    caixa.style.setProperty('--tipos', R.conjunto(estado.pecas).length);
     for (let c = 0; c < estado.n; c++) {
       const el = document.createElement('aside');
       el.className = 'mao vidro'; el.id = 'mao' + c;

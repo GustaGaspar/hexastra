@@ -205,11 +205,11 @@
   .mao .info-b { display: none; }
   /* PC: bichos maiores na reserva */
   @media (min-width: 901px) {
-    .mao { width: 196px; }
-    .astro .ic { font-size: 30px; }
+    .mao { width: 214px; }
+    .astro { padding: 5px 9px; }
+    .astro .ic { font-size: clamp(26px, calc((100vh - 230px) / var(--tipos, 5) - 18px), 48px); }
     .astro .nome { font-size: 14.5px; }
   }
-  @media (min-width: 901px) and (min-height: 860px) { .astro .ic { font-size: 36px; } .mao { width: 208px; } }
   /* celular: explicação só abre pelo "i" piscando */
   @media (max-width: 900px) {
     .mao .sel-ic.ver { width: 26px; opacity: 1; }
@@ -551,14 +551,14 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=43"></script>
-<script src="lib/three.min.js?v=43"></script>
-<script src="desenhos.js?v=43"></script>
-<script src="fundos.js?v=43"></script>
-<script src="sons.js?v=43"></script>
-<script src="regras.js?v=43"></script>
-<script src="ia.js?v=43"></script>
-<script src="treino.js?v=43"></script>
-<script src="jogo.js?v=43"></script>
+<script src="config.js?v=44"></script>
+<script src="lib/three.min.js?v=44"></script>
+<script src="desenhos.js?v=44"></script>
+<script src="fundos.js?v=44"></script>
+<script src="sons.js?v=44"></script>
+<script src="regras.js?v=44"></script>
+<script src="ia.js?v=44"></script>
+<script src="treino.js?v=44"></script>
+<script src="jogo.js?v=44"></script>
 </body>
 </html>
