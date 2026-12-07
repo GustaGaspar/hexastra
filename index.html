@@ -281,6 +281,70 @@
     .modal .caixa { padding: 22px 18px; }
     .logo { font-size: 24px; }
   }
+
+  /* modo treino */
+  .modos .treino-card { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 14px; border-color: rgba(255, 210, 58, .45); background: linear-gradient(120deg, rgba(255, 210, 58, .14), rgba(255, 162, 58, .05)); }
+  .modos .treino-card svg { stroke: #ffd23a; margin: 0; flex: none; width: 34px; height: 34px; }
+  .modos .treino-card span { display: flex; flex-direction: column; gap: 3px; }
+  body.treino .mao.sem { display: none; }
+  body.treino #aviso { bottom: auto; top: 92px; }
+  body.treino #escolha { bottom: auto; top: 140px; }
+  #treino { position: fixed; right: 16px; bottom: 16px; width: min(400px, calc(100vw - 32px)); max-height: calc(100vh - 110px); display: none; flex-direction: column; z-index: 6; padding: 14px 16px 12px; border-color: rgba(255, 210, 58, .3); }
+  body.treino #treino { display: flex; animation: surgir .35s ease; }
+  .tr-cab { display: flex; align-items: center; gap: 8px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #ffd23a; }
+  .tr-num { color: var(--txt2); letter-spacing: .04em; text-transform: none; margin-right: auto; }
+  .tr-btn { background: rgba(255, 255, 255, .06); border: 1px solid var(--linha); border-radius: 8px; padding: 4px 9px; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--txt); }
+  .tr-btn:hover { background: rgba(255, 255, 255, .12); }
+  .tr-barra { height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .08); margin: 9px 0 2px; overflow: hidden; }
+  .tr-barra i { display: block; height: 100%; background: linear-gradient(90deg, #ffa23a, #ffd23a); transition: width .4s; }
+  .tr-tit { margin: 10px 0 6px; font-size: 19px; }
+  .tr-corpo { overflow-y: auto; min-height: 0; flex: 1 1 auto; font-size: 14px; line-height: 1.5; color: #dfe2ff; padding-right: 4px; }
+  .tr-corpo p { margin: 0 0 8px; } .tr-corpo ul, .tr-corpo ol { margin: 0 0 8px; padding-left: 20px; } .tr-corpo li { margin-bottom: 4px; }
+  .tr-corpo .cb { color: #ffb366; } .tr-corpo .cp { color: var(--b); } .tr-corpo .cr { color: #ff6b6b; }
+  .tr-meta { display: flex; gap: 10px; align-items: center; margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 210, 58, .12); border: 1px solid rgba(255, 210, 58, .4); font-weight: 600; color: #ffe9a8; }
+  .tr-meta i { width: 14px; height: 14px; flex: none; transform: rotate(45deg); background: #ffd23a; box-shadow: 0 0 10px #ffd23a; transition: background .3s; }
+  .tr-meta.ok { background: rgba(80, 220, 140, .14); border-color: rgba(80, 220, 140, .5); color: #c8ffd9; }
+  .tr-meta.ok i { background: #50dc8c; box-shadow: 0 0 10px #50dc8c; }
+  .tr-meta.oculta, .oculta { display: none !important; }
+  .tr-res { font-size: 13.5px; margin-top: 6px; border-radius: 10px; }
+  .tr-res:empty { display: none; }
+  .tr-res.bom { color: #b9ffd2; padding: 8px 10px; background: rgba(80, 220, 140, .1); }
+  .tr-res.erro { color: #ffc2c2; padding: 8px 10px; background: rgba(255, 80, 80, .12); animation: surgir .25s ease; }
+  .tr-res.demo { color: #ffe9a8; padding: 8px 10px; background: rgba(255, 210, 58, .08); }
+  .tr-bot { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .tr-bot button { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--linha); background: rgba(255, 255, 255, .06); font-size: 13px; }
+  .tr-bot button:hover:not(:disabled) { background: rgba(255, 255, 255, .12); }
+  .tr-bot button:disabled { opacity: .4; cursor: default; }
+  .tr-bot .tr-prox { margin-left: auto; }
+  .tr-bot .primario { background: linear-gradient(120deg, #ffa23a, #ffd23a); color: #241405; border-color: transparent; font-weight: 700; }
+  .tr-bot .pulsa { animation: pulsar 1.4s ease-in-out infinite; }
+  @keyframes pulsar { 50% { box-shadow: 0 0 0 6px rgba(255, 210, 58, .18); } }
+  .tr-valores { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
+  .tr-valores div { display: grid; grid-template-columns: 26px 1fr; column-gap: 7px; padding: 6px; border-radius: 9px; background: rgba(255, 255, 255, .04); font-size: 12px; line-height: 1.3; }
+  .tr-valores .ic { width: 26px; height: 26px; grid-row: span 3; }
+  .tr-valores .est { color: #ffd23a; letter-spacing: 1px; } .tr-valores .est s { text-decoration: none; opacity: .2; }
+  .tr-valores small { color: var(--txt2); }
+  .tr-corpo .ic { width: 1.25em; height: 1.25em; vertical-align: -.25em; }
+  .tr-final { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .tr-final button { padding: 10px 14px; border-radius: 11px; border: 1px solid var(--linha); background: rgba(255, 255, 255, .06); font-size: 14px; }
+  .tr-final .primario { background: linear-gradient(120deg, #ffa23a, #ffd23a); color: #241405; border: 0; font-weight: 700; }
+  .tr-indice { display: none; overflow-y: auto; max-height: 52vh; margin-top: 10px; border-top: 1px solid var(--linha); padding-top: 8px; }
+  #treino.indice .tr-indice { display: block; }
+  #treino.indice .tr-corpo, #treino.indice .tr-bot, #treino.indice .tr-tit { display: none; }
+  .tr-icap { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #ffd23a; margin: 8px 2px 4px; }
+  .tr-indice button { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 7px 8px; border: 0; border-radius: 8px; background: none; font-size: 13.5px; }
+  .tr-indice button:hover { background: rgba(255, 255, 255, .07); }
+  .tr-indice button.on { background: rgba(255, 210, 58, .14); }
+  .tr-indice button span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: rgba(255, 255, 255, .08); flex: none; }
+  .tr-indice button.ok span { background: #50dc8c; color: #062b14; }
+  #treino.min .tr-corpo .tr-txt, #treino.min .tr-corpo .tr-extra { display: none; }
+  #treino.min .tr-min { transform: rotate(-90deg); }
+  @media (max-width: 700px) {
+    #treino { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 46vh; padding: 12px; }
+    .tr-tit { font-size: 16px; margin: 8px 0 4px; }
+    .tr-corpo { font-size: 13px; }
+    .tr-valores { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body data-vez="0">
@@ -321,6 +385,7 @@
     <div class="tela" id="telaModo">
       <div class="nick" id="gApelido"><label for="onApelido">Seu nick</label><input id="onApelido" maxlength="16" placeholder="Como vão te chamar na vez" aria-label="Seu nick"></div>
       <div class="modos" id="segModo">
+        <button data-v="treino" class="treino-card"><svg viewBox="0 0 32 32"><path d="M4 11l12-6 12 6-12 6z"/><path d="M9 14v7c0 2 3 4 7 4s7-2 7-4v-7M28 11v8"/></svg><span><b>Aprender a jogar</b><small>Treino passo a passo: regras, movimentos e estratégia, com tarefas no tabuleiro</small></span></button>
         <button data-v="cpu"><svg viewBox="0 0 32 32"><rect x="6" y="9" width="20" height="15" rx="4"/><circle cx="12.5" cy="16.5" r="2"/><circle cx="19.5" cy="16.5" r="2"/><path d="M16 9V5M13 28h6"/></svg><b>Contra o computador</b><small>Você contra a IA, em 3 níveis</small></button>
         <button data-v="2p"><svg viewBox="0 0 32 32"><circle cx="11" cy="11" r="4"/><circle cx="22" cy="11" r="4"/><path d="M4 26c0-4 3-7 7-7s7 3 7 7M15 26c0-4 3-7 7-7s7 3 7 7"/></svg><b>Na mesma tela</b><small>Passem o aparelho a cada vez</small></button>
         <button data-v="online"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M5 16h22M16 5c-4 4-4 18 0 22M16 5c4 4 4 18 0 22"/></svg><b>Online</b><small>Salas com amigos e bots</small></button>
@@ -431,7 +496,7 @@
     <p><b>Todos contra Todos (3 ou 4).</b> Cada um com as suas peças. A 1ª peça de cada jogador não pode deixar nenhum outro jogador sem lugar para colocar peça (as casas que fariam isso não acendem). Quem tiver {o:S} {S} cercad{o:S} é <b>eliminado</b>: suas peças ficam na mesa como <b>peças mortas</b> (cinzas). Elas contam para o ninho e para cercar, não têm dono, ninguém as move, não impedem colocar peças ao lado e perdem os poderes ({um:B} {B} mort{o:B} não prende ninguém). {C} e {L} podem subir em cima delas. Vence o último com {o:S} {S} livre.</p>
 <h3>Controles</h3>
     <p>Clique numa peça da sua reserva ou da mesa e depois num dos espaços iluminados. Arraste para girar a câmera, role para aproximar. <b>Esc</b> cancela a seleção, <b>Ctrl+Z</b> desfaz.</p>
-    <div class="linhaB"><button class="primario" id="bFecharRegras">Entendi</button></div>
+    <div class="linhaB"><button class="primario" id="bFecharRegras">Entendi</button><button id="bTreinoRegras">Aprender jogando</button></div>
   </div>
 </div>
 
@@ -455,13 +520,14 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=37"></script>
-<script src="lib/three.min.js?v=37"></script>
-<script src="desenhos.js?v=37"></script>
-<script src="fundos.js?v=37"></script>
-<script src="sons.js?v=37"></script>
-<script src="regras.js?v=37"></script>
-<script src="ia.js?v=37"></script>
-<script src="jogo.js?v=37"></script>
+<script src="config.js?v=38"></script>
+<script src="lib/three.min.js?v=38"></script>
+<script src="desenhos.js?v=38"></script>
+<script src="fundos.js?v=38"></script>
+<script src="sons.js?v=38"></script>
+<script src="regras.js?v=38"></script>
+<script src="ia.js?v=38"></script>
+<script src="treino.js?v=38"></script>
+<script src="jogo.js?v=38"></script>
 </body>
 </html>

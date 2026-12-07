@@ -337,6 +337,7 @@
   const online = () => cfg.modo === 'online';
   const remoto = () => online() && R.assento(estado) !== cfg.lado && !botDaVez();
   const travado = () => ehCPU() || remoto();
+  const treino = () => cfg.modo === 'treino';
   const duplas = () => estado.modo === 'duplas';
   const nomeLado = c => (duplas() ? 'Time ' : '') + JOG[c].nome;
   const corAssento = s => (duplas() ? JOG[s % 2].nome + ' ' + (s < 2 ? 1 : 2) : JOG[s].nome);
@@ -541,6 +542,72 @@
     if (o) anelHover.position.set(o.g.position.x, 0.02, o.g.position.z);
   }
   const pecaDoTopo = k => { const p = R.topo(estado, k); return p ? pecas.get(p.id) : null; };
+
+  // ---------- dicas do treino: casa dourada, X vermelho e caminho em pontinhos ----------
+  const grupoDica = new T.Group();
+  cena.add(grupoDica);
+  const basico = cor => new T.MeshBasicMaterial({ color: cor, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+  const matDica = { ouro: basico(0xffd23a), ouroFundo: basico(0xffd23a), nao: basico(0xff4a4a) };
+  const geoDica = { gema: new T.OctahedronGeometry(0.17), ponto: new T.SphereGeometry(0.065, 12, 8), barra: new T.BoxGeometry(0.95, 0.02, 0.13) };
+  let dicaOpac = 0, dicaDes = 0;
+  const alturaEm = k => { const p = estado.cel.get(k); return p ? p.length : 0; };
+  function marcarDicas(d) {
+    grupoDica.clear();
+    dicaOpac = 0; dicaDes = d ? 1 : 0;
+    if (!d) return;
+    for (const k of d.alvo || []) {
+      const m = new T.Group(), y = pos(k, alturaEm(k)).y;
+      m.add(new T.Mesh(GEO.marcFundo, matDica.ouroFundo), new T.Mesh(GEO.marcAro, matDica.ouro));
+      const gema = new T.Mesh(geoDica.gema, matDica.ouro);
+      gema.userData.gema = y;
+      m.position.copy(pos(k, 0)); m.position.y = y + 0.04;
+      gema.position.y = 0.7;
+      m.add(gema);
+      grupoDica.add(m);
+    }
+    for (const k of d.nao || []) {
+      const m = new T.Group();
+      m.add(new T.Mesh(GEO.marcAro, matDica.nao));
+      for (const g of [1, -1]) { const b = new T.Mesh(geoDica.barra, matDica.nao); b.rotation.y = g * Math.PI / 4; m.add(b); }
+      m.position.copy(pos(k, alturaEm(k))); m.position.y += 0.05;
+      grupoDica.add(m);
+    }
+    for (const r of d.rastros || []) {
+      // pontos do caminho: pelo chão casa a casa, ou em arco (pulo baixo, voo alto)
+      const pts = [];
+      if (r.tipo === 'chao') {
+        for (let i = 1; i < r.cam.length; i++) {
+          const A = pos(r.cam[i - 1], 0), Bv = pos(r.cam[i], 0);
+          for (let j = i === 1 ? 1 : 0; j < 4; j++) pts.push(A.clone().lerp(Bv, (j + 1) / 4).setY(0.22));
+        }
+      } else {
+        const A = pos(r.de, alturaEm(r.de)), Bv = pos(r.para, alturaEm(r.para));
+        A.y += 0.1; Bv.y += 0.1;
+        const alt = r.tipo === 'voo' ? 2.2 : r.tipo === 'pulo' ? 1.1 : 0.6, n = Math.max(8, Math.round(A.distanceTo(Bv) / 0.28));
+        for (let i = 1; i <= n; i++) { const x = i / n, p = A.clone().lerp(Bv, x); p.y += Math.sin(x * Math.PI) * alt; pts.push(p); }
+      }
+      pts.forEach((p, i) => {
+        const m = new T.Mesh(geoDica.ponto, basico(0xffe48a));
+        m.position.copy(p); m.userData.fase = i / pts.length;
+        grupoDica.add(m);
+      });
+    }
+  }
+  function atualizarDicas(t, dt) {
+    dicaOpac += (dicaDes - dicaOpac) * (1 - Math.exp(-dt * 8));
+    const pulso = 0.6 + Math.sin(t * 4) * 0.4;
+    matDica.ouro.opacity = dicaOpac * 0.95;
+    matDica.ouroFundo.opacity = dicaOpac * 0.3 * pulso;
+    matDica.nao.opacity = dicaOpac * 0.9;
+    for (const m of grupoDica.children) {
+      if (m.userData.fase !== undefined) {
+        // uma onda de brilho corre pelo caminho mostrando o sentido
+        const f = ((t * 0.7 - m.userData.fase) % 1 + 1) % 1;
+        m.material.opacity = dicaOpac * (0.3 + 0.7 * Math.max(0, 1 - f * 4));
+      }
+      for (const c of m.children) if (c.userData.gema !== undefined) { c.position.y = 0.7 + Math.sin(t * 3) * 0.12; c.rotation.y = t * 1.6; }
+    }
+  }
 
   // ---------- seleção ----------
   function levantar(k, sim) {
@@ -876,6 +943,7 @@
   function rotuloMao(c) {
     if (!estado.vivo[c]) return 'eliminado';
     if (cfg.modo === 'demo') return 'computador';
+    if (treino()) return c === 0 ? 'você' : 'rival';
     if (online()) return duplas() ? (c === cfg.lado % 2 ? 'seu time' : 'adversários') : c === cfg.lado ? 'você' : nomeAssento(c);
     if (cfg.modo !== 'cpu') return '';
     if (duplas()) return c === cfg.lado % 2 ? 'você + computador' : 'computador';
@@ -909,7 +977,7 @@
     const quem = nomeAssento(R.assento(estado));
     if (jogoAtivo && fim) nome = 'Fim de jogo';
     else if (jogoAtivo) {
-      nome = 'Vez de ' + quem;
+      nome = treino() ? 'Treino' : 'Vez de ' + quem;
       if (pendente) { nome = 'Sua jogada'; dica = 'Clique na peça de novo para confirmar (' + faltaConfirmar + ')'; }
       else if (travado()) dica = quem + ' está pensando…';
       else if (sel && sel.tipo === 'mao') dica = sel.t === 'S' && obrigaSol() ? preencher(estado.sois[v].length ? 'Coloque {o:S} segund{o:S} {S} do time' : '4ª jogada: coloque {o:S} {seu:S} {S}') : 'Escolha onde colocar: ' + INFO[sel.t].nome;
@@ -936,7 +1004,7 @@
       });
     }
     $('#bDesfazer').disabled = !humano || !historico.length || online();
-    $('#bDesfazer').classList.toggle('oculto-b', online());
+    $('#bDesfazer').classList.toggle('oculto-b', online() || treino());
     $('#confirmar').classList.toggle('escondido', !pendente);
     atualizarCartao();
   }
@@ -1075,6 +1143,7 @@
     jogadaPendente = estado.jogada;
     await executar(a);
     if (id !== partida) return;
+    if (treino()) { window.Treino.jogou(a); return; }
     // online: a jogada só vai para o outro jogador depois de confirmar
     if (online()) { pendente = a; ocupado = true; contarConfirmacao(); atualizarHUD(); return; }
     proximoTurno();
@@ -1149,7 +1218,7 @@
   }
 
   function desfazerJogada() {
-    if (!podeJogar() || !historico.length || online()) return;
+    if (!podeJogar() || !historico.length || online() || treino()) return;
     limparSelecao();
     const f = historico.pop();
     estado = f.estado; vistas = f.vistas; passes = f.passes;
@@ -1228,6 +1297,7 @@
   }
 
   function iniciar(refazer, hora) {
+    sairTreino();
     partida++;
     estado = R.novoEstado(cfg.jogo, cfg.lados, cfg.pecas);
     montarMaos();
@@ -1335,7 +1405,11 @@
   }
   segmento('#segJogo', v => { menu.jogo = v; ajustarMenu(); });
   segmento('#segLados', v => { menu.lados = Number(v); ajustarMenu(); });
-  segmento('#segModo', v => { menu.modo = v; menu.tela = 'config'; som('sel'); ajustarMenu(); });
+  segmento('#segModo', v => {
+    som('sel');
+    if (v === 'treino') { marcarSeg('#segModo', menu.modo); sairOnline(); window.Treino.abrir(); return; }
+    menu.modo = v; menu.tela = 'config'; ajustarMenu();
+  });
   segmento('#segAba', v => { menu.aba = v; ajustarMenu(); });
   $('#bIrCriar').addEventListener('click', () => { som('sel'); menu.aba = 'criar'; marcarSeg('#segAba', 'criar'); ajustarMenu(); });
   $('#bVoltarModo').addEventListener('click', () => { som('sel'); menu.tela = 'modo'; ajustarMenu(); });
@@ -1355,6 +1429,7 @@
   $('#bVoltar').addEventListener('click', () => fechar('#mInicio'));
   $('#bRegras').addEventListener('click', () => abrir('#mRegras'));
   $('#bFecharRegras').addEventListener('click', () => fechar('#mRegras'));
+  $('#bTreinoRegras').addEventListener('click', () => { som('sel'); fechar('#mRegras'); sairOnline(); window.Treino.abrir(); });
   $('#bMenu').addEventListener('click', () => {
     // online: quem criou leva todos de volta para a sala (mesmo link)
     if (online() && jogoAtivo && ON.host) {
@@ -2280,6 +2355,7 @@
     FUNDO.anim(tempo, visao.alvo);
     atualizarCamera(dt);
     atualizarMarcadores(tempo, dt);
+    atualizarDicas(tempo, dt);
     andarRelogio(agora);
     render.render(cena, cam);
   }
@@ -2290,6 +2366,62 @@
     if (!lista.length) break;
     R.aplicar(estado, lista[Math.floor(Math.random() * lista.length)]);
   }
+
+  // ---------- modo treino: a lição monta a posição e confere cada jogada ----------
+  function carregarTreino(e) {
+    partida++;
+    cfg = { jogo: 'duelo', lados: 4, modo: 'treino', nivel: 'facil', lado: 0, pecas: e.pecas };
+    estado = e;
+    historico = []; vistas = new Map(); passes = 0; motivoEmpate = ''; perdeuTempo = null;
+    filaRemota.length = 0; esperandoRemoto = null; pendente = null;
+    sel = null; alvos = new Map(); marcDes = 0; focoFim = false;
+    jogoAtivo = true; ocupado = true;
+    if (visao.giro) { visao.giro = false; visao.elDes = 0.92; }
+    visao.zoomDes = 1;
+    fecharEscolha();
+    limparPecas();
+    montarMaos();
+    // reserva vazia não aparece
+    for (let c = 0; c < estado.n; c++) $('#mao' + c).classList.toggle('sem', !R.ORDEM.some(t => estado.mao[c][t] > 0));
+    sincronizar();
+    fechar('#mInicio'); fechar('#mFim'); fechar('#mRegras');
+    $('#bVoltar').classList.remove('oculto-b');
+    document.body.classList.add('treino');
+    atualizarHUD();
+  }
+  function sairTreino() {
+    if (!document.body.classList.contains('treino')) return;
+    document.body.classList.remove('treino');
+    marcarDicas(null);
+    window.Treino.fechar();
+  }
+  // a jogada errada volta (com animação) para tentar de novo
+  function voltarTreino() {
+    if (!historico.length) return;
+    const f = historico.pop();
+    estado = f.estado; vistas = f.vistas;
+    sincronizar();
+    ocupado = false; atualizarHUD();
+  }
+  async function demonstrarTreino(a) {
+    const id = partida, f = foto();
+    await executar(Object.assign({ tipo: 'mover' }, a));
+    if (id !== partida) return;
+    await espera(1);
+    if (id !== partida) return;
+    estado = f.estado; vistas = f.vistas;
+    sincronizar(); atualizarHUD();
+    await espera(0.5);
+  }
+  if (window.Treino) window.Treino.ligar({
+    get estado() { return estado; },
+    carregar: carregarTreino, marcar: marcarDicas, voltar: voltarTreino, demonstrar: demonstrarTreino,
+    preencher, icone: (t, c) => iconeURL(t, c), som: t => som(t),
+    eclipsar: c => eclipsar(c, true),
+    liberar: sim => { ocupado = !sim; if (!sim) limparSelecao(); atualizarHUD(); },
+    menu: () => { menu.tela = 'modo'; ajustarMenu(); abrir('#mInicio'); },
+    jogarBot: nivel => { sairOnline(); cfg = { jogo: 'duelo', lados: 4, modo: 'cpu', nivel, lado: 0, pecas: 'basico', tempo: 0 }; iniciar(); }
+  });
 
   montarMaos();
   ajustarMenu();
