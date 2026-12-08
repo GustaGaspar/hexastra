@@ -1589,6 +1589,7 @@
     $('#bReplay').classList.toggle('oculto-b', !linkReplay());
     $('#replayLink').classList.add('oculto-b');
     $('#fimAnalise').textContent = analisa() ? resumoAnalise() : '';
+    contarPartida(meuLado, f);
     abrir('#mFim');
   }
 
@@ -1895,12 +1896,17 @@
   }
 
   const BANCO = 'https://hexastra-9b819-default-rtdb.firebaseio.com';
+  // chave web do projeto no Firebase (vazia = sem login de conta)
+  const CHAVE = '';
   let db = null, abrindo = null, refLista = null, ouvindo = false;
   function abrirBanco() {
     if (!abrindo) abrindo = (async () => {
       await carregarScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
       await carregarScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js');
-      db = firebase.initializeApp({ databaseURL: BANCO }).database();
+      if (CHAVE) await carregarScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');
+      const app = firebase.initializeApp(CHAVE ? { apiKey: CHAVE, authDomain: 'hexastra-9b819.firebaseapp.com', projectId: 'hexastra-9b819', databaseURL: BANCO } : { databaseURL: BANCO });
+      db = app.database();
+      if (CHAVE) firebase.auth().onAuthStateChanged(contaMudou);
       // diferença do relógio do aparelho para o do servidor, e se a internet está ligada
       db.ref('.info/serverTimeOffset').on('value', s => { ON.offset = s.val() || 0; });
       db.ref('.info/connected').on('value', s => { ON.conectado = s.val() === true; });
@@ -1926,6 +1932,71 @@
     const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('hexastra|' + codigo + '|' + senha));
     return Array.from(new Uint8Array(h), b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
   }
+
+  // ----- conta (login com Google) -----
+  const CONTA = { u: null, perfil: null, ref: null };
+  function contaMudou(u) {
+    if (CONTA.ref) CONTA.ref.off();
+    CONTA.u = u; CONTA.perfil = null; CONTA.ref = null;
+    if (u) {
+      CONTA.ref = db.ref('usuarios/' + u.uid);
+      CONTA.ref.on('value', s => {
+        const p = s.val();
+        // primeira vez: cria o perfil com o nome do Google
+        if (!p) { CONTA.ref.set({ nome: limparNome(u.displayName || 'Jogador'), criado: firebase.database.ServerValue.TIMESTAMP, vitorias: 0, derrotas: 0, empates: 0, pontos: 1000 }).catch(() => {}); return; }
+        CONTA.perfil = p;
+        if (!limparNome($('#onApelido').value)) $('#onApelido').value = p.nome;
+        mostrarConta();
+      });
+    }
+    mostrarConta();
+  }
+  function mostrarConta() {
+    const b = $('#bConta');
+    b.classList.toggle('oculto-b', !CHAVE);
+    b.textContent = CONTA.u ? (CONTA.perfil ? CONTA.perfil.nome : '…') : 'Entrar';
+    $('#bContaMenu').classList.toggle('oculto-b', !CHAVE);
+    $('#bContaMenu').textContent = CONTA.u ? 'Minha conta' : 'Entrar com Google';
+    if (!$('#mConta').classList.contains('oculto')) preencherConta();
+  }
+  function preencherConta() {
+    const p = CONTA.perfil, dentro = !!CONTA.u;
+    $('#ctFora').classList.toggle('oculto-b', dentro);
+    $('#ctDentro').classList.toggle('oculto-b', !dentro);
+    if (!dentro || !p) return;
+    $('#ctNome').value = p.nome;
+    const jogos = (p.vitorias || 0) + (p.derrotas || 0) + (p.empates || 0);
+    $('#ctNums').innerHTML = '';
+    for (const [v, r] of [[p.pontos || 1000, 'pontos'], [jogos, 'partidas'], [p.vitorias || 0, 'vitórias'], [p.derrotas || 0, 'derrotas']]) {
+      const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small');
+      b.textContent = v; s.textContent = r; d.append(b, s); $('#ctNums').appendChild(d);
+    }
+  }
+  async function abrirConta() {
+    try { await abrirBanco(); } catch (err) { avisar('Sem conexão com o servidor.'); return; }
+    preencherConta(); abrir('#mConta');
+  }
+  $('#bConta').addEventListener('click', abrirConta);
+  $('#bContaMenu').addEventListener('click', abrirConta);
+  $('#ctGoogle').addEventListener('click', async () => {
+    try { await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
+    catch (err) { if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') avisar('Não deu para entrar: ' + (err.code || err.message)); }
+  });
+  $('#ctSair').addEventListener('click', () => { firebase.auth().signOut(); fechar('#mConta'); });
+  $('#ctFechar').addEventListener('click', () => fechar('#mConta'));
+  $('#ctNome').addEventListener('change', () => {
+    const n = limparNome($('#ctNome').value);
+    if (n && CONTA.ref) { CONTA.ref.child('nome').set(n).catch(() => {}); $('#onApelido').value = n; }
+  });
+  // resultado de partida contra o computador ou online (só 1 contra 1)
+  function contarPartida(meu, fim) {
+    if (!CONTA.ref || meu === null || estado.n !== 2 || cfg.modo === 'replay') return;
+    const campo = fim === R.EMPATE ? 'empates' : fim === meu ? 'vitorias' : 'derrotas';
+    CONTA.ref.child(campo).transaction(v => (v || 0) + 1).catch(() => {});
+  }
+  // já logado de outra visita: abre o banco para lembrar a conta
+  if (CHAVE) { try { if (Object.keys(localStorage).some(k => k.startsWith('firebase:authUser'))) abrirBanco().catch(() => {}); } catch (err) { /* sem armazenamento */ } }
+  mostrarConta();
 
   // ----- lista de salas -----
   async function ouvirSalas() {
