@@ -300,6 +300,9 @@
   #ctNums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
   #ctNums div { display: flex; flex-direction: column; padding: 8px 2px; border-radius: 10px; background: rgba(255,255,255,.06); }
   #ctNums b { font-size: 1.3em; } #ctNums small { opacity: .7; }
+  #fimConf, #fimPontos { margin: 8px 0 0; font-size: 13.5px; color: var(--txt2); } #fimConf:empty, #fimPontos:empty { display: none; }
+  #fimPontos { font-size: 15px; color: var(--txt); }
+  #fimConf.bom, #fimPontos.bom { color: #7ddc8a; } #fimConf.ruim, #fimPontos.ruim { color: #ff8a7a; }
   #mFim .caixa { text-align: center; width: min(440px, 100%); }
   #fimTitulo { font-size: 30px; font-weight: 600; margin: 0 0 8px; }
   #fimTexto { color: var(--txt2); margin: 0; font-size: 15px; line-height: 1.5; }
@@ -615,7 +618,7 @@
 <div class="modal oculto" id="mRanking">
   <div class="caixa vidro conta">
     <h2>Ranking</h2>
-    <p class="sub">Pontos da partida rápida. Vencer quem tem mais pontos vale mais.</p>
+    <p class="sub">Pontos da partida rápida. Vencer quem tem mais pontos vale mais. Só vale quando os dois jogadores confirmam o mesmo resultado.</p>
     <div id="rkLista"></div>
     <div class="linhaB"><button id="rkFechar">Fechar</button></div>
   </div>
@@ -626,6 +629,8 @@
     <div id="fimTitulo"></div>
     <p id="fimTexto"></p>
     <p id="fimAnalise"></p>
+    <p id="fimConf"></p>
+    <p id="fimPontos"></p>
     <div id="replayLink" class="oculto-b"><input id="rlTexto" readonly aria-label="Link do replay"><button id="rlCopiar">Copiar</button><button id="rlEnviar" class="oculto-b">Enviar</button></div>
     <div class="linhaB"><button class="primario" id="bDeNovo">Jogar de novo</button><button id="bVerMesa">Ver a mesa</button><button id="bReplay" class="oculto-b" title="Copiar um link para assistir esta partida">Compartilhar replay</button><button id="bVoltarSala" class="oculto-b">Voltar à sala</button><button id="bFimMenu">Menu</button></div>
   </div>
@@ -633,14 +638,14 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=53"></script>
-<script src="lib/three.min.js?v=53"></script>
-<script src="desenhos.js?v=53"></script>
-<script src="fundos.js?v=53"></script>
-<script src="sons.js?v=53"></script>
-<script src="regras.js?v=53"></script>
-<script src="ia.js?v=53"></script>
-<script src="treino.js?v=53"></script>
-<script src="jogo.js?v=53"></script>
+<script src="config.js?v=54"></script>
+<script src="lib/three.min.js?v=54"></script>
+<script src="desenhos.js?v=54"></script>
+<script src="fundos.js?v=54"></script>
+<script src="sons.js?v=54"></script>
+<script src="regras.js?v=54"></script>
+<script src="ia.js?v=54"></script>
+<script src="treino.js?v=54"></script>
+<script src="jogo.js?v=54"></script>
 </body>
 </html>

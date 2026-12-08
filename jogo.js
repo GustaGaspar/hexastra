@@ -1558,7 +1558,10 @@
     await Promise.all(ondas);
   }
 
+  let fimDe = -1;
   async function encerrar() {
+    // online: o fim pode chegar por dois caminhos (jogada e abandono); só vale o primeiro
+    if (online()) { if (fimDe === partida) return; fimDe = partida; }
     const id = partida, f = estado.fim;
     ocupado = true;
     limparSelecao();
@@ -1589,7 +1592,9 @@
     $('#bReplay').classList.toggle('oculto-b', !linkReplay());
     $('#replayLink').classList.add('oculto-b');
     $('#fimAnalise').textContent = analisa() ? resumoAnalise() : '';
-    contarPartida(meuLado, f);
+    $('#fimConf').textContent = ''; $('#fimPontos').textContent = ''; $('#fimPontos').className = '';
+    $('#bDeNovo').textContent = online() && cfg.rapida ? 'Procurar outro' : 'Jogar de novo';
+    if (online()) conferirFim(meuLado, f); else contarPartida(meuLado, f);
     abrir('#mFim');
   }
 
@@ -1619,6 +1624,7 @@
     zerarRelogios();
     relBase = hora || agoraServidor(); tempoAvisado = -1;
     historico = []; vistas = new Map(); passes = 0; motivoEmpate = ''; notas = []; esconderLance(); registro = [];
+    zerarConferencia();
     if (cfg.modo === 'replay') { cfg.rp = 0; cfg.tocando = true; cfg.passando = false; }
     barraReplay();
     if (Array.isArray(refazer)) for (const a of refazer) refazerJogada(a);
@@ -1753,7 +1759,7 @@
   $('#bTreinoRegras').addEventListener('click', () => { som('sel'); fechar('#mRegras'); sairOnline(); window.Treino.abrir(); });
   $('#bMenu').addEventListener('click', () => {
     // online: quem criou leva todos de volta para a sala (mesmo link)
-    if (online() && jogoAtivo && ON.host) {
+    if (online() && jogoAtivo && ON.host && !ON.rapida) {
       if (estado.fim !== null || confirm('A partida ainda não acabou. Voltar todos para a sala?')) voltarSala();
       return;
     }
@@ -1763,6 +1769,8 @@
   $('#bDesfazer').addEventListener('click', desfazerJogada);
   $('#bDeNovo').addEventListener('click', () => {
     if (!online()) { iniciar(); return; }
+    // partida rápida: cada partida é contra um adversário novo
+    if (cfg.rapida) { fechar('#mFim'); abrir('#mInicio'); entrarFila(); return; }
     const k = enviar({ t: 'novo' });
     iniciar(null, k ? horaChave(k) : 0);
   });
@@ -1908,7 +1916,7 @@
       if (CHAVE) await carregarScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');
       const app = firebase.initializeApp(CHAVE ? { apiKey: CHAVE, authDomain: 'hexastra-9b819.firebaseapp.com', projectId: 'hexastra-9b819', databaseURL: BANCO } : { databaseURL: BANCO });
       db = app.database();
-      if (CHAVE) firebase.auth().onAuthStateChanged(contaMudou);
+      if (CHAVE) CONTA.pronta = new Promise(ok => firebase.auth().onAuthStateChanged(u => { contaMudou(u); ok(); }));
       // diferença do relógio do aparelho para o do servidor, e se a internet está ligada
       db.ref('.info/serverTimeOffset').on('value', s => { ON.offset = s.val() || 0; });
       db.ref('.info/connected').on('value', s => { ON.conectado = s.val() === true; });
@@ -1936,19 +1944,26 @@
   }
 
   // ----- conta (login com Google) -----
-  const CONTA = { u: null, perfil: null, ref: null };
+  var CONTA = { u: null, perfil: null, ref: null, pronta: null, criando: false, carregou: false };
   function contaMudou(u) {
     if (CONTA.ref) CONTA.ref.off();
-    CONTA.u = u; CONTA.perfil = null; CONTA.ref = null;
+    for (const C of Object.keys(DUELO.espera)) pararEspera(C);
+    CONTA.u = u; CONTA.perfil = null; CONTA.ref = null; CONTA.criando = false; CONTA.carregou = false;
+    try { if (u) localStorage.setItem('hexastra.logado', '1'); else localStorage.removeItem('hexastra.logado'); } catch (err) { /* sem armazenamento */ }
     if (u) {
       CONTA.ref = db.ref('usuarios/' + u.uid);
       CONTA.ref.on('value', s => {
         const p = s.val();
-        // primeira vez: cria o perfil com o nome do Google
-        if (!p) { CONTA.ref.set({ nome: limparNome(u.displayName || 'Jogador'), criado: firebase.database.ServerValue.TIMESTAMP, vitorias: 0, derrotas: 0, empates: 0, pontos: 1000 }).catch(() => {}); return; }
+        // primeira vez: cria o perfil com o nome do Google (campo a campo: é assim que as regras do banco deixam)
+        if (!p || p.pontos === undefined) {
+          if (!CONTA.criando) { CONTA.criando = true; CONTA.ref.update({ nome: limparNome(u.displayName || 'Jogador') || 'Jogador', criado: firebase.database.ServerValue.TIMESTAMP, vitorias: 0, derrotas: 0, empates: 0, pontos: 1000 }).catch(() => {}); }
+          return;
+        }
         CONTA.perfil = p;
         if (!limparNome($('#onApelido').value)) $('#onApelido').value = p.nome;
         mostrarConta();
+        // partida rápida que ficou sem acertar os pontos numa visita anterior
+        if (!CONTA.carregou) { CONTA.carregou = true; acertarPendentes(); }
       });
     }
     mostrarConta();
@@ -1990,33 +2005,175 @@
     const n = limparNome($('#ctNome').value);
     if (n && CONTA.ref) { CONTA.ref.child('nome').set(n).catch(() => {}); $('#onApelido').value = n; }
   });
-  // resultado de partida contra o computador ou online (só 1 contra 1)
+  // resultado de partida contra o computador (1 contra 1) ou online
   function contarPartida(meu, fim) {
-    if (!CONTA.ref || meu === null || estado.n !== 2 || cfg.modo === 'replay') return;
+    if (!CONTA.ref || meu === null || cfg.modo === 'replay' || (!online() && estado.n !== 2)) return;
     const campo = fim === R.EMPATE ? 'empates' : fim === meu ? 'vitorias' : 'derrotas';
     CONTA.ref.child(campo).transaction(v => (v || 0) + 1).catch(() => {});
-    // partida rápida: acerta os pontos (a derrota já foi cobrada no começo)
-    if (cfg.rapida && cfg.cobrado !== undefined && !cfg.acertado) {
-      cfg.acertado = true;
-      const d = deltaPontos(cfg.base, cfg.rival, fim === R.EMPATE ? 0.5 : fim === meu ? 1 : 0) - cfg.cobrado;
-      CONTA.ref.child('pontos').transaction(v => (v || 1000) + d).catch(() => {});
-      apagarRetomar();
-      const final = cfg.base + d + cfg.cobrado;
-      $('#fimAnalise').textContent = 'Pontos: ' + final + ' (' + (d + cfg.cobrado >= 0 ? '+' : '') + (d + cfg.cobrado) + ')';
+  }
+
+  // ----- online: no fim, todos os jogadores comparam o resultado -----
+  // cada um manda o que viu (quem venceu + como a mesa ficou); a partida só conta se ninguém viu diferente
+  const CONF = { votos: {}, meu: null, lado: null, fim: null, prazo: 0, feito: false, contado: false };
+  function resumoMesa() {
+    const txt = R.mesa(estado);
+    let h = 2166136261;
+    for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(36) + '.' + estado.cel.size;
+  }
+  function zerarConferencia() { clearTimeout(CONF.prazo); CONF.votos = {}; CONF.meu = null; CONF.feito = false; CONF.contado = false; }
+  // quem vota: os jogadores de verdade (os bots rodam no aparelho de quem criou a sala)
+  const votantes = () => ON.jogadores.map((id, s) => s).filter(s => ON.jogadores[s] && !ON.bots[ON.jogadores[s]]);
+  function conferirFim(meuLado, fim) {
+    const id = partida;
+    CONF.meu = { f: fim === R.EMPATE ? 'E' : fim, h: resumoMesa() }; CONF.lado = meuLado; CONF.fim = fim; CONF.feito = false;
+    CONF.votos[ON.lado] = CONF.meu;
+    enviar({ t: 'fim', s: ON.lado, f: CONF.meu.f, h: CONF.meu.h });
+    clearTimeout(CONF.prazo);
+    CONF.prazo = setTimeout(() => { if (id === partida) apurar(true); }, 10000);
+    apurar(false);
+    if (cfg.rapida) declararDuelo(meuLado, fim);
+  }
+  function apurar(acabouPrazo) {
+    if (!CONF.meu || CONF.feito) return;
+    const quem = votantes(), votos = quem.map(s => CONF.votos[s]).filter(Boolean), el = $('#fimConf');
+    if (!votos.every(v => v.f === CONF.meu.f && v.h === CONF.meu.h)) {
+      CONF.feito = true; clearTimeout(CONF.prazo);
+      el.className = 'ruim'; el.textContent = '⚠ Os jogadores não viram o mesmo resultado. Esta partida não foi contada.';
+      return;
     }
+    if (votos.length < quem.length && !acabouPrazo) { el.className = ''; el.textContent = 'Conferindo o resultado com ' + (quem.length === 2 ? 'o outro jogador' : 'os outros jogadores') + '…'; return; }
+    CONF.feito = true; clearTimeout(CONF.prazo);
+    el.className = votos.length > 1 ? 'bom' : '';
+    el.textContent = quem.length < 2 ? '' : votos.length === quem.length ? '✓ Resultado conferido: os ' + quem.length + ' jogadores viram a mesma partida.' : votos.length > 1 ? '✓ Resultado conferido por ' + votos.length + ' dos ' + quem.length + ' jogadores (os outros saíram).' : 'Ninguém mais ficou na partida para conferir o resultado.';
+    if (!CONF.contado) { CONF.contado = true; contarPartida(CONF.lado, CONF.fim); }
   }
-  // Elo: ganha mais quem vence alguém mais forte
-  function deltaPontos(meu, rival, s) {
-    const esperado = 1 / (1 + Math.pow(10, (rival - meu) / 400));
-    return Math.round(32 * (s - esperado));
+
+  // ----- partida rápida: os pontos só mudam quando os dois gravam o mesmo resultado -----
+  // duelos/CANAL/UID = { r: rival, p: meus pontos antes, t: hora, f: quem venceu (uid ou 'E'), h: resumo da mesa ('saiu' = desisti), g: quanto ganho se vencer, pago }
+  // as regras do banco conferem os dois registros antes de deixar os pontos mudarem
+  const ganho = (meu, dele) => Math.max(1, Math.min(31, 16 + Math.floor((dele - meu + 10000) / 25) - 400));
+  const PRAZO_ABANDONO = 30 * 60000;
+  var DUELO = { fila: Promise.resolve(), espera: {} };
+  const uidLimpo = x => (/^[A-Za-z0-9]{6,60}$/.test(String(x || '')) ? String(x) : '');
+  function pendentes() { try { return (JSON.parse(localStorage.getItem('hexastra.duelos')) || []).filter(x => x && x.c && Date.now() - x.t < 24 * 3600000); } catch (err) { return []; } }
+  function guardarPendentes(l) { try { localStorage.setItem('hexastra.duelos', JSON.stringify(l)); } catch (err) { /* sem armazenamento */ } }
+  const tirarPendente = C => guardarPendentes(pendentes().filter(x => x.c !== C));
+  // um acerto de cada vez (todos mexem no mesmo perfil)
+  function naFila(f) { DUELO.fila = DUELO.fila.catch(() => {}).then(f); return DUELO.fila; }
+  function falarPontos(C, txt, cl, final) {
+    if (cfg.canal === C && online() && !$('#mFim').classList.contains('oculto')) { const el = $('#fimPontos'); el.textContent = txt; el.className = cl || ''; }
+    else if (txt && final) avisar('Partida rápida: ' + txt);
   }
-  // começo da partida rápida: cobra a derrota já (quem fechar a aba no meio perde os pontos)
-  function cobrarRapida() {
-    if (!cfg.rapida || !CONTA.ref || cfg.cobrado !== undefined) return;
-    cfg.base = (CONTA.perfil && CONTA.perfil.pontos) || 1000;
-    cfg.cobrado = deltaPontos(cfg.base, cfg.rival, 0);
-    CONTA.ref.child('pontos').transaction(v => (v || 1000) + cfg.cobrado).catch(() => {});
-    CONTA.ref.child('ranqueadas').transaction(v => (v || 0) + 1).catch(() => {});
+  // começo da partida: cada um grava contra quem joga e com quantos pontos
+  function inscreverDuelo() {
+    if (!CONTA.u || !cfg.rivalUid) return;
+    const eu = CONTA.u.uid, C = cfg.canal, rival = cfg.rivalUid;
+    guardarPendentes(pendentes().filter(x => x.c !== C).concat({ c: C, t: Date.now() }));
+    naFila(async () => {
+      try {
+        await db.ref('duelos/' + C + '/' + eu).set({ r: rival, p: (CONTA.perfil && CONTA.perfil.pontos) || 1000, t: firebase.database.ServerValue.TIMESTAMP });
+        CONTA.ref.child('aberta').set(C).catch(() => {});
+        CONTA.ref.child('ranqueadas').transaction(v => (v || 0) + 1).catch(() => {});
+      } catch (err) { /* já inscrito ou sem internet */ }
+    });
+    vigiarDuelo();
+  }
+  // o adversário desistiu (saiu e não voltou para a partida): vitória na hora
+  function vigiarDuelo() {
+    if (!CONTA.u || !cfg.rivalUid) return;
+    const eu = CONTA.u.uid;
+    vigiar(db.ref('duelos/' + cfg.canal + '/' + cfg.rivalUid), 'value', s => {
+      const v = s.val();
+      if (v && v.h === 'saiu' && v.f === eu) vencerPorAbandono('O adversário abandonou a partida.');
+    });
+  }
+  function vencerPorAbandono(txt) {
+    if (!cfg.rapida || !jogoAtivo || estado.fim !== null) return;
+    estado.fim = cfg.lado;
+    encerrar().then(() => { $('#fimTexto').textContent = txt; });
+  }
+  function declararDuelo(meuLado, fim) {
+    if (!CONTA.u || !cfg.rivalUid) return;
+    $('#fimPontos').textContent = 'Conferindo o resultado para os pontos…';
+    acertarDuelo(cfg.canal, { f: fim === R.EMPATE ? 'E' : fim === meuLado ? CONTA.u.uid : cfg.rivalUid, h: resumoMesa() });
+  }
+  // decl = o que eu vi no fim ({f, h}); 'desisto' = saí no meio; nada = só acerta o que já dá
+  const acertarDuelo = (C, decl) => naFila(() => acertar(C, decl, 0));
+  async function acertar(C, decl, vez) {
+    if (!CONTA.u || !C) return;
+    const eu = CONTA.u.uid, base = db.ref('duelos/' + C);
+    const fim = (txt, cl) => {
+      tirarPendente(C); pararEspera(C);
+      if (CONTA.perfil && CONTA.perfil.aberta === C) CONTA.ref.child('aberta').remove().catch(() => {});
+      falarPontos(C, txt, cl, true);
+    };
+    let d;
+    try { d = (await base.once('value')).val() || {}; } catch (err) { return; }
+    const meu = d[eu], dele = meu && d[meu.r];
+    if (!meu || meu.pago) return fim('');
+    if (!dele || dele.r !== eu) {
+      // o adversário pode ainda estar gravando a inscrição dele
+      if (vez < 4) { await new Promise(ok => setTimeout(ok, 2500)); return acertar(C, decl, vez + 1); }
+      return fim('Esta partida não valeu pontos: o adversário não registrou a partida.');
+    }
+    if (!meu.f) {
+      const velha = agoraServidor() - meu.t > PRAZO_ABANDONO;
+      // sem resultado meu: só desisto se saí de propósito ou se a partida já passou do tempo máximo
+      if (!decl && !velha) return;
+      const novo = Object.assign({ g: ganho(meu.p, dele.p) }, decl && decl !== 'desisto' ? decl : { f: meu.r, h: 'saiu' });
+      try { await base.child(eu).update(novo); }
+      catch (err) { return falarPontos(C, 'Não deu para gravar o resultado agora. O jogo tenta de novo na próxima vez que você abrir.', '', true); }
+      Object.assign(meu, novo);
+    }
+    if (!dele.f) {
+      const falta = meu.t + PRAZO_ABANDONO - agoraServidor();
+      if (meu.f === eu && falta <= 0) return pagar(C, meu.g, fim);
+      esperarDuelo(C, meu.r, meu.f === eu ? falta : 0);
+      // normalmente o outro confirma em 1 ou 2 segundos; só avisa se demorar
+      setTimeout(() => { if (DUELO.espera[C]) falarPontos(C, meu.f === eu ? 'O adversário ainda não confirmou o resultado. Se ele não voltar, seus pontos entram em até 30 minutos.' : 'O adversário ainda não confirmou o resultado. Os pontos só mudam quando ele confirmar.'); }, 7000);
+      return;
+    }
+    const igual = meu.f === dele.f && (meu.h === dele.h || meu.h === 'saiu' || dele.h === 'saiu');
+    if (!igual) return fim('⚠ Os dois jogadores não gravaram o mesmo resultado: a partida não valeu pontos.', 'ruim');
+    if (meu.f === 'E') return fim('✓ Empate confirmado pelos dois: seus pontos continuam os mesmos.', 'bom');
+    return pagar(C, meu.f === eu ? meu.g : -dele.g, fim);
+  }
+  async function pagar(C, delta, fim) {
+    const eu = CONTA.u.uid;
+    for (let i = 0; i < 3; i++) {
+      try {
+        const p = (await CONTA.ref.once('value')).val() || {};
+        // as regras do banco olham "aberta" para saber qual partida está sendo paga
+        if (p.aberta !== C) await CONTA.ref.child('aberta').set(C);
+        await db.ref().update({ ['usuarios/' + eu + '/pontos']: p.pontos + delta, ['duelos/' + C + '/' + eu + '/pago']: true });
+        if (p.aberta && p.aberta !== C) CONTA.ref.child('aberta').set(p.aberta).catch(() => {});
+        else CONTA.ref.child('aberta').remove().catch(() => {});
+        return fim('✓ Resultado confirmado pelos dois. Pontos: ' + (p.pontos + delta) + ' (' + (delta > 0 ? '+' : '−') + Math.abs(delta) + ')', delta > 0 ? 'bom' : 'ruim');
+      } catch (err) { await new Promise(ok => setTimeout(ok, 900)); }
+    }
+    falarPontos(C, 'Não deu para gravar os pontos agora. O jogo tenta de novo na próxima vez que você abrir.', '', true);
+  }
+  // espera o adversário gravar o resultado dele (ou o prazo do abandono)
+  function esperarDuelo(C, rival, falta) {
+    pararEspera(C);
+    const e = DUELO.espera[C] = { ref: db.ref('duelos/' + C + '/' + rival + '/f'), relogio: 0, fn: null };
+    e.fn = s => { if (s.exists() && DUELO.espera[C] === e) { pararEspera(C); acertarDuelo(C); } };
+    e.ref.on('value', e.fn);
+    if (falta > 0 && falta < 2147000000) e.relogio = setTimeout(() => acertarDuelo(C), falta + 2000);
+  }
+  function pararEspera(C) {
+    const e = DUELO.espera[C];
+    if (!e) return;
+    delete DUELO.espera[C];
+    if (e.fn) e.ref.off('value', e.fn);
+    clearTimeout(e.relogio);
+  }
+  function acertarPendentes() {
+    const r = lerRetomar(), lista = pendentes().map(x => x.c);
+    if (CONTA.perfil && CONTA.perfil.aberta && lista.indexOf(CONTA.perfil.aberta) < 0) lista.push(CONTA.perfil.aberta);
+    // a partida em que estou (ou para a qual ainda posso voltar) fica para depois
+    for (const C of lista) if (!(ON.jogando && ON.canal === C) && !(r && r.canal === C)) acertarDuelo(C);
   }
   // ----- ranking -----
   async function abrirRanking() {
@@ -2043,7 +2200,7 @@
   $('#bRanking').addEventListener('click', () => { som('sel'); abrirRanking(); });
   $('#rkFechar').addEventListener('click', () => fechar('#mRanking'));
   // já logado de outra visita: abre o banco para lembrar a conta
-  if (CHAVE) { try { if (Object.keys(localStorage).some(k => k.startsWith('firebase:authUser'))) abrirBanco().catch(() => {}); } catch (err) { /* sem armazenamento */ } }
+  if (CHAVE) { try { if (localStorage.getItem('hexastra.logado')) abrirBanco().catch(() => {}); } catch (err) { /* sem armazenamento */ } }
   mostrarConta();
 
   // ----- fila da partida rápida -----
@@ -2064,6 +2221,8 @@
   async function entrarFila(txt) {
     if (!CONTA.u) { await abrirConta(); avisar('Entre com o Google para jogar a partida rápida.'); return; }
     sairFila(); sairOnline(); irOnline();
+    const velha = lerRetomar();
+    if (velha && velha.rapida) { apagarRetomar(); acertarDuelo(velha.canal, 'desisto'); }
     const sessao = FILA.sessao, ref = db.ref('fila/' + CONTA.u.uid);
     statusOnline('');
     mostrarFila(true, txt || 'Procurando adversário…');
@@ -2207,6 +2366,7 @@
     if (ON.ref) {
       if (ON.jogando) {
         // saiu de propósito: avisa os outros, que podem continuar se for 1 contra 1… ou esperar
+        if (ON.rapida && cfg.canal === ON.canal) acertarDuelo(ON.canal, 'desisto');
         apagarRetomar();
         enviar({ t: 'saiu', s: ON.lado });
         const meu = ON.ref.child('pres/' + ON.lado);
@@ -2282,7 +2442,7 @@
     if (nomes) ON.nomes = nomes;
     fechar('#mSala');
     cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: ON.lado, pecas: pecas || 'todas', tempo: ON.tempo || 0 };
-    if (ON.rapida) { cfg.rapida = true; cfg.rival = ON.rival || 1000; cobrarRapida(); }
+    if (ON.rapida) { cfg.rapida = true; cfg.rivalUid = ON.rivalUid; cfg.canal = ON.canal; inscreverDuelo(); }
     salvarRetomar();
     vigiarJogadores(ids.length);
     iniciar(null, hora);
@@ -2311,7 +2471,7 @@
     const lados = ON.jogo === 'todos' ? ids.length : ON.lados;
     tirarSala();
     const nomes = soDe(ON.nomes, ids);
-    const k = enviar({ t: 'inicio', ids, jogo: ON.jogo, lados, pecas: ON.pecas, nomes, bots: ON.bots, tempo: ON.tempo, pontos: (CONTA.perfil && CONTA.perfil.pontos) || 1000 });
+    const k = enviar({ t: 'inicio', ids, jogo: ON.jogo, lados, pecas: ON.pecas, nomes, bots: ON.bots, tempo: ON.tempo, uid: CONTA.u ? CONTA.u.uid : '' });
     ON.lado = ids.indexOf(ON.id);
     ligarPresenca();
     comecarPartida(ON.jogo, lados, ids, ON.pecas, nomes, k ? horaChave(k) : 0);
@@ -2556,7 +2716,7 @@
       if (ON.jogando || s < 0) { enviar({ t: 'ocupada', id: msg.id }); return; }
       ON.jogadores[s] = msg.id;
       ON.nomes[msg.id] = limparNome(msg.nome) || 'Jogador ' + (s + 1);
-      if (ON.rapida) ON.rival = Number(msg.pontos) || 1000;
+      if (ON.rapida) ON.rivalUid = uidLimpo(msg.uid);
       som('entrou');
       atualizarEspera();
       // partida rápida: começa assim que o adversário entra
@@ -2592,7 +2752,7 @@
         esp.onDisconnect().cancel(); esp.remove().catch(() => {});
         ON.lado = msg.ids.indexOf(ON.id);
         ON.bots = msg.bots || {}; ON.tempo = msg.tempo || 0; ON.hostId = msg.de;
-        if (ON.rapida) ON.rival = Number(msg.pontos) || 1000;
+        if (ON.rapida) ON.rivalUid = uidLimpo(msg.uid);
         ligarPresenca();
         comecarPartida(msg.jogo || 'duelo', msg.lados || 2, msg.ids, msg.pecas, msg.nomes, hora);
       } else if (msg.t === 'inicio' || (msg.t === 'ocupada' && msg.id === ON.id)) {
@@ -2601,12 +2761,13 @@
         statusOnline('Essa sala já está cheia ou a partida já começou.');
       }
     } else if (!ON.jogando) return;
-    else if (msg.t === 'novo') { fechar('#mFim'); iniciar(null, hora); }
+    else if (msg.t === 'novo') { if (!cfg.rapida) { fechar('#mFim'); iniciar(null, hora); } }
+    else if (msg.t === 'fim') { if (typeof msg.s === 'number') { CONF.votos[msg.s] = { f: msg.f, h: msg.h }; apurar(false); } }
     else if (msg.t === 'lobby' && msg.de === ON.hostId) entrarLobby();
     else if (msg.t === 'saiu') {
       avisar(nomeAssento(msg.s) + ' saiu da partida.');
       // partida rápida: quem sai perde
-      if (cfg.rapida && jogoAtivo && estado.fim === null) { estado.fim = cfg.lado; encerrar().then(() => { $('#fimTexto').textContent = 'O adversário saiu da partida.'; }); }
+      vencerPorAbandono('O adversário saiu da partida.');
     }
     else if (msg.t === 'acao' && msg.a) {
       const item = { a: msg.a, t: hora };
@@ -2714,7 +2875,7 @@
       (await ref.child('msgs').orderByKey().limitToLast(1).once('value')).forEach(m => { ultima = m.key; });
       if (sessao !== ON.sessao) return;
       ouvirMsgs(ultima);
-      enviar({ t: 'entrar', id: ON.id, nome: meuNome(), pontos: (CONTA.perfil && CONTA.perfil.pontos) || 1000 });
+      enviar({ t: 'entrar', id: ON.id, nome: meuNome(), uid: CONTA.u ? CONTA.u.uid : '' });
     } catch (err) {
       if (sessao !== ON.sessao) return;
       clearTimeout(ON.prazo);
@@ -2729,7 +2890,7 @@
     } catch (err) { return null; }
   }
   function salvarRetomar() {
-    try { localStorage.setItem('hexastra.retomar', JSON.stringify({ canal: ON.canal, lado: ON.lado, id: ON.id, host: ON.host, codigo: ON.codigo, jogo: cfg.jogo, lados: cfg.lados, pecas: cfg.pecas, total: ON.jogadores.length, rapida: cfg.rapida, rival: cfg.rival, base: cfg.base, cobrado: cfg.cobrado, t: Date.now() })); } catch (err) { /* sem armazenamento */ }
+    try { localStorage.setItem('hexastra.retomar', JSON.stringify({ canal: ON.canal, lado: ON.lado, id: ON.id, host: ON.host, codigo: ON.codigo, jogo: cfg.jogo, lados: cfg.lados, pecas: cfg.pecas, total: ON.jogadores.length, rapida: cfg.rapida, rivalUid: cfg.rivalUid, t: Date.now() })); } catch (err) { /* sem armazenamento */ }
     $('#retomarBox').classList.add('oculto-b');
   }
   function apagarRetomar() {
@@ -2748,6 +2909,7 @@
     let snap;
     try {
       await abrirBanco();
+      if (CONTA.pronta) await CONTA.pronta;
       snap = await db.ref('partidas/' + r.canal + '/msgs').orderByKey().once('value');
     } catch (err) {
       if (sessao === ON.sessao) { statusOnline('Não deu para voltar: confira a internet e tente de novo.'); $('#retomarBox').classList.remove('oculto-b'); }
@@ -2770,9 +2932,13 @@
     const jogo = inicio.jogo || r.jogo || 'duelo', lados = inicio.lados || r.lados || 2, ids = inicio.ids || [];
     ON.ref = db.ref('partidas/' + r.canal); ON.canal = r.canal; ON.lado = r.lado; ON.id = r.id; ON.host = !!r.host;
     ON.codigo = r.codigo; ON.jogando = true; ON.jogadores = ids; ON.nomes = inicio.nomes || {}; ON.bots = inicio.bots || {};
-    cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: r.lado, pecas: inicio.pecas || r.pecas || 'todas', tempo: inicio.tempo || 0, rapida: r.rapida, rival: r.rival, base: r.base, cobrado: r.cobrado };
+    cfg = { jogo, lados, modo: 'online', nivel: 'normal', lado: r.lado, pecas: inicio.pecas || r.pecas || 'todas', tempo: inicio.tempo || 0, rapida: r.rapida, rivalUid: r.rivalUid, canal: r.canal };
+    ON.rapida = !!r.rapida;
     ON.hostId = inicio.de;
     iniciar(acoes, horaChave(msgs[ini].chave));
+    // votos do fim que já estavam no canal (se o meu está lá, esta partida já foi contada)
+    for (const m of msgs.slice(ini + 1)) if (m.t === 'fim' && typeof m.s === 'number') { CONF.votos[m.s] = { f: m.f, h: m.h }; if (m.de === ON.id) CONF.contado = true; }
+    if (cfg.rapida) vigiarDuelo();
     ouvirMsgs(ultima);
     ligarPresenca();
     if (ON.host) ligarHost();
@@ -2780,7 +2946,13 @@
     avisar('Você voltou para a partida.');
   }
   $('#bRetomar').addEventListener('click', () => { som('sel'); retomar(); });
-  $('#bDescartar').addEventListener('click', () => { som('sel'); apagarRetomar(); });
+  $('#bDescartar').addEventListener('click', () => {
+    som('sel');
+    const r = lerRetomar();
+    apagarRetomar();
+    // descartar uma partida rápida = desistir dela
+    if (r && r.rapida) abrirBanco().then(() => CONTA.pronta).then(() => acertarDuelo(r.canal, 'desisto')).catch(() => {});
+  });
   if (lerRetomar() && !params.has('sala')) $('#retomarBox').classList.remove('oculto-b');
 
   const entrarComSenha = () => { if (ON.alvo) entrarSala(ON.alvo, $('#entrarSenha').value); };
