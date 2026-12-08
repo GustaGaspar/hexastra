@@ -1,0 +1,42 @@
+// Gera as regras do Realtime Database para usuarios e duelos (partida rápida).
+// Rodar: node banco/regras-banco.js  -> escreve banco/regras-linha.txt
+// Colar a linha no console do Firebase (Realtime Database > Regras), dentro de "rules", no lugar de usuarios e duelos.
+// As outras regras (fila, salas, partidas) ficam só no console.
+
+const dono = "auth != null && auth.uid === $uid";
+const num = { ".write": dono, ".validate": "newData.isNumber()" };
+// pontos: só mudam com os dois registros do duelo batendo
+const C = "data.parent().child('aberta').val()";
+const M = `root.child('duelos').child(${C}).child($uid)`;
+const V = `root.child('duelos').child(${C}).child(${M}.child('r').val())`;
+const NR = `newData.parent().parent().parent().child('duelos').child(${C}).child($uid)`;
+const acordo = `${V}.child('f').exists() && ${M}.child('f').val() === ${V}.child('f').val() && (${M}.child('h').val() === ${V}.child('h').val() || ${M}.child('h').val() === 'saiu' || ${V}.child('h').val() === 'saiu') && ((${M}.child('f').val() === $uid && newData.val() === data.val() + ${M}.child('g').val()) || (${M}.child('f').val() === ${M}.child('r').val() && newData.val() === data.val() - ${V}.child('g').val()))`;
+const abandono = `!${V}.child('f').exists() && ${M}.child('f').val() === $uid && now - ${M}.child('t').val() > 1800000 && newData.val() === data.val() + ${M}.child('g').val()`;
+const pontos = `${dono} && ((!data.exists() && newData.val() === 1000) || (data.exists() && ${M}.child('pago').val() !== true && ${NR}.child('pago').val() === true && ${V}.child('r').val() === $uid && ${M}.child('f').exists() && ((${acordo}) || (${abandono}))))`;
+const usuarios = { ".read": true, ".indexOn": ["pontos"], "$uid": {
+  nome: { ".write": dono, ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
+  criado: { ".write": dono + " && !data.exists()", ".validate": "newData.isNumber()" },
+  vitorias: num, derrotas: num, empates: num, ranqueadas: num,
+  aberta: { ".write": dono, ".validate": "newData.isString() && newData.val().length === 32" },
+  pontos: { ".write": pontos, ".validate": "newData.isNumber()" } } };
+// duelos
+const W1 = dono + " && !data.exists() && data.parent().exists()";
+const MP = "newData.parent().child('p').val()";
+const RP = "root.child('duelos').child($canal).child(newData.parent().child('r').val()).child('p').val()";
+const S = `(${RP} - ${MP} + 10000)`;
+const Q = `((${S} - ${S} % 25) / 25 - 384)`;
+const g = `newData.isNumber() && ((${Q} <= 1 && newData.val() === 1) || (${Q} >= 31 && newData.val() === 31) || (newData.val() > 1 && newData.val() < 31 && newData.val() === ${Q}))`;
+const duelos = { "$canal": { ".read": "auth != null", ".validate": "$canal.matches(/^[a-f0-9]{32}$/)", "$uid": {
+  ".write": dono + " && !data.exists()",
+  ".validate": "newData.hasChildren(['r', 'p', 't'])",
+  r: { ".validate": "newData.isString() && newData.val() !== $uid && newData.val().length <= 60" },
+  p: { ".validate": "newData.isNumber() && (data.exists() || newData.val() === root.child('usuarios').child($uid).child('pontos').val())" },
+  t: { ".validate": "data.exists() || newData.val() === now" },
+  f: { ".write": W1, ".validate": "newData.isString() && (newData.val() === $uid || newData.val() === 'E' || newData.val() === newData.parent().child('r').val())" },
+  h: { ".write": W1, ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && (newData.val() !== 'saiu' || newData.parent().child('f').val() === newData.parent().child('r').val())" },
+  g: { ".write": W1, ".validate": g },
+  pago: { ".write": W1, ".validate": "newData.val() === true" },
+  "$outro": { ".validate": false } } } };
+const linha = '"usuarios": ' + JSON.stringify(usuarios) + ', "duelos": ' + JSON.stringify(duelos) + ',';
+require('fs').writeFileSync(__dirname + '/regras-linha.txt', linha);
+console.log(linha.length, pontos.length, g.length);
