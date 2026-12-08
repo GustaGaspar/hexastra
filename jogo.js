@@ -1007,6 +1007,7 @@
   }
   function atualizarHUD() {
     document.body.classList.toggle('em-jogo', jogoAtivo);
+    $('#emotes').classList.toggle('oculto-b', !(online() && jogoAtivo && !ON.espectador));
     const v = estado.vez, fim = estado.fim !== null, humano = podeJogar();
     document.body.dataset.vez = fim && estado.fim >= 0 ? estado.fim : v;
     let nome = 'Hexastra', dica = '';
@@ -1566,7 +1567,7 @@
     ocupado = true;
     limparSelecao();
     const cercados = estado.modo === 'todos' ? [] : [0, 1].filter(c => R.solCercado(estado, c));
-    const meuLado = cfg.modo === 'cpu' || online() ? (duplas() ? cfg.lado % 2 : cfg.lado) : null;
+    const meuLado = (cfg.modo === 'cpu' || online()) && cfg.lado >= 0 ? (duplas() ? cfg.lado % 2 : cfg.lado) : null;
     som(f === R.EMPATE ? 'empate' : meuLado !== null && f !== meuLado ? 'derrota' : 'vitoria');
     await Promise.all(cercados.map(c => eclipsar(c, cercados.length === 1)));
     await espera(0.4);
@@ -1594,7 +1595,9 @@
     $('#fimAnalise').textContent = analisa() ? resumoAnalise() : '';
     $('#fimConf').textContent = ''; $('#fimPontos').textContent = ''; $('#fimPontos').className = '';
     $('#bDeNovo').textContent = online() && cfg.rapida ? 'Procurar outro' : 'Jogar de novo';
-    if (online()) conferirFim(meuLado, f); else contarPartida(meuLado, f);
+    if (online()) { if (!ON.espectador) conferirFim(meuLado, f); if (ON.host) tirarVivo(); } else contarPartida(meuLado, f);
+    $('#bDeNovo').classList.toggle('oculto-b', !!(online() && ON.espectador));
+    botaoRevanche();
     abrir('#mFim');
   }
 
@@ -1624,7 +1627,7 @@
     zerarRelogios();
     relBase = hora || agoraServidor(); tempoAvisado = -1;
     historico = []; vistas = new Map(); passes = 0; motivoEmpate = ''; notas = []; esconderLance(); registro = [];
-    zerarConferencia();
+    zerarConferencia(); zerarRevanche();
     if (cfg.modo === 'replay') { cfg.rp = 0; cfg.tocando = true; cfg.passando = false; }
     barraReplay();
     if (Array.isArray(refazer)) for (const a of refazer) refazerJogada(a);
@@ -1700,15 +1703,17 @@
   const TITULO_MODO = { cpu: 'Contra o computador', '2p': 'Na mesma tela', online: 'Online', demo: 'Assistir' };
   // menu em duas telas: escolher o modo e depois as opções dele
   function ajustarMenu() {
-    const cx = $('#mInicio .caixa'), on = menu.modo === 'online', criar = !on || menu.aba === 'criar';
+    const cx = $('#mInicio .caixa'), on = menu.modo === 'online', criar = !on || menu.aba === 'criar', vivo = on && menu.aba === 'vivo';
     cx.dataset.tela = menu.tela;
     $('#tituloModo').textContent = TITULO_MODO[menu.modo];
     $('#segAba').classList.toggle('oculto-b', !on);
     $('#onStatus').classList.toggle('oculto-b', !on);
     $('#rapida').classList.toggle('oculto-b', !on);
     if (!on || menu.tela !== 'config') sairFila();
-    $('#gEntrar').classList.toggle('oculto-b', criar);
-    $('#gCriar').classList.toggle('oculto-b', !criar);
+    $('#gEntrar').classList.toggle('oculto-b', criar || vivo);
+    $('#gVivo').classList.toggle('oculto-b', !vivo);
+    if (vivo && menu.tela === 'config') ouvirVivo(); else pararVivo();
+    $('#gCriar').classList.toggle('oculto-b', !criar || vivo);
     $('#gSala').classList.toggle('oculto-b', !on);
     // online: a sala de todos contra todos tem 4 vagas e pode começar com 3
     $('#gLados').classList.toggle('oculto-b', menu.jogo !== 'todos' || on);
@@ -1771,6 +1776,7 @@
     if (!online()) { iniciar(); return; }
     // partida rápida: cada partida é contra um adversário novo
     if (cfg.rapida) { fechar('#mFim'); abrir('#mInicio'); entrarFila(); return; }
+    if (ON.host) publicarVivo(ON.jogadores.filter(Boolean));
     const k = enviar({ t: 'novo' });
     iniciar(null, k ? horaChave(k) : 0);
   });
@@ -1981,17 +1987,14 @@
     $('#ctFora').classList.toggle('oculto-b', dentro);
     $('#ctDentro').classList.toggle('oculto-b', !dentro);
     if (!dentro || !p) return;
-    $('#ctNome').value = p.nome;
-    const jogos = (p.vitorias || 0) + (p.derrotas || 0) + (p.empates || 0);
-    $('#ctNums').innerHTML = '';
-    for (const [v, r] of [[p.pontos || 1000, 'pontos'], [jogos, 'partidas'], [p.vitorias || 0, 'vitórias'], [p.derrotas || 0, 'derrotas']]) {
-      const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small');
-      b.textContent = v; s.textContent = r; d.append(b, s); $('#ctNums').appendChild(d);
-    }
+    if (document.activeElement !== $('#ctNome')) $('#ctNome').value = p.nome;
+    $('#ctLiga').textContent = ''; $('#ctLiga').appendChild(seloLiga(p.pontos));
+    numerosPerfil($('#ctNums'), p);
   }
   async function abrirConta() {
     try { await abrirBanco(); } catch (err) { avisar('Sem conexão com o servidor.'); return; }
     preencherConta(); abrir('#mConta');
+    if (CONTA.u) mostrarHist($('#ctHist'), CONTA.u.uid);
   }
   $('#bConta').addEventListener('click', abrirConta);
   $('#bContaMenu').addEventListener('click', abrirConta);
@@ -2028,6 +2031,7 @@
     const id = partida;
     CONF.meu = { f: fim === R.EMPATE ? 'E' : fim, h: resumoMesa() }; CONF.lado = meuLado; CONF.fim = fim; CONF.feito = false;
     CONF.votos[ON.lado] = CONF.meu;
+    if (!CONF.contado) gravarHist(meuLado, fim);
     enviar({ t: 'fim', s: ON.lado, f: CONF.meu.f, h: CONF.meu.h });
     clearTimeout(CONF.prazo);
     CONF.prazo = setTimeout(() => { if (id === partida) apurar(true); }, 10000);
@@ -2040,6 +2044,7 @@
     if (!votos.every(v => v.f === CONF.meu.f && v.h === CONF.meu.h)) {
       CONF.feito = true; clearTimeout(CONF.prazo);
       el.className = 'ruim'; el.textContent = '⚠ Os jogadores não viram o mesmo resultado. Esta partida não foi contada.';
+      marcarHist(CONF.hist, { anulada: true });
       return;
     }
     if (votos.length < quem.length && !acabouPrazo) { el.className = ''; el.textContent = 'Conferindo o resultado com ' + (quem.length === 2 ? 'o outro jogador' : 'os outros jogadores') + '…'; return; }
@@ -2135,8 +2140,8 @@
       return;
     }
     const igual = meu.f === dele.f && (meu.h === dele.h || meu.h === 'saiu' || dele.h === 'saiu');
-    if (!igual) return fim('⚠ Os dois jogadores não gravaram o mesmo resultado: a partida não valeu pontos.', 'ruim');
-    if (meu.f === 'E') return fim('✓ Empate confirmado pelos dois: seus pontos continuam os mesmos.', 'bom');
+    if (!igual) { marcarHist(C, { anulada: true }); return fim('⚠ Os dois jogadores não gravaram o mesmo resultado: a partida não valeu pontos.', 'ruim'); }
+    if (meu.f === 'E') { marcarHist(C, { pts: 0 }); return fim('✓ Empate confirmado pelos dois: seus pontos continuam os mesmos.', 'bom'); }
     return pagar(C, meu.f === eu ? meu.g : -dele.g, fim);
   }
   async function pagar(C, delta, fim) {
@@ -2149,6 +2154,7 @@
         await db.ref().update({ ['usuarios/' + eu + '/pontos']: p.pontos + delta, ['duelos/' + C + '/' + eu + '/pago']: true });
         if (p.aberta && p.aberta !== C) CONTA.ref.child('aberta').set(p.aberta).catch(() => {});
         else CONTA.ref.child('aberta').remove().catch(() => {});
+        marcarHist(C, { pts: delta });
         return fim('✓ Resultado confirmado pelos dois. Pontos: ' + (p.pontos + delta) + ' (' + (delta > 0 ? '+' : '−') + Math.abs(delta) + ')', delta > 0 ? 'bom' : 'ruim');
       } catch (err) { await new Promise(ok => setTimeout(ok, 900)); }
     }
@@ -2175,6 +2181,76 @@
     // a partida em que estou (ou para a qual ainda posso voltar) fica para depois
     for (const C of lista) if (!(ON.jogando && ON.canal === C) && !(r && r.canal === C)) acertarDuelo(C);
   }
+  // ----- ligas: faixa de pontos -----
+  const LIGAS = [[1350, 'Diamante', '#7fe3ff'], [1200, 'Platina', '#c7d3e6'], [1050, 'Ouro', '#ffcf4a'], [900, 'Prata', '#d6dde6'], [-1e9, 'Bronze', '#e09a5c']];
+  function seloLiga(pontos) {
+    const l = LIGAS.find(x => (pontos || 1000) >= x[0]), s = document.createElement('span');
+    s.className = 'liga'; s.textContent = l[1]; s.style.setProperty('--cor', l[2]);
+    return s;
+  }
+  function numerosPerfil(el, p) {
+    const jogos = (p.vitorias || 0) + (p.derrotas || 0) + (p.empates || 0);
+    el.textContent = '';
+    for (const [v, r] of [[p.pontos || 1000, 'pontos'], [jogos, 'partidas'], [p.vitorias || 0, 'vitórias'], [p.derrotas || 0, 'derrotas']]) {
+      const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('small');
+      b.textContent = v; s.textContent = r; d.append(b, s); el.appendChild(d);
+    }
+  }
+  // ----- histórico: hist/UID/CHAVE = { t, res (V/D/E), adv, modo, rep (link do replay), pts, anulada } -----
+  const NOME_MODO = { rapida: 'Partida rápida', duelo: 'Duelo', duplas: 'Duplas', todos: 'Todos contra Todos' };
+  function gravarHist(meuLado, fim) {
+    if (!CONTA.u || meuLado === null || ON.espectador) return;
+    const outros = ON.jogadores.filter(id => id && id !== ON.id).map(id => ON.nomes[id] || 'Jogador');
+    const link = linkReplay(), k = cfg.rapida ? cfg.canal : db.ref().push().key;
+    const h = { t: firebase.database.ServerValue.TIMESTAMP, res: fim === R.EMPATE ? 'E' : fim === meuLado ? 'V' : 'D', adv: outros.join(', ').slice(0, 80), modo: cfg.rapida ? 'rapida' : cfg.jogo };
+    if (link && link.indexOf('?') > 0 && link.length < 3000) h.rep = link.slice(link.indexOf('?'));
+    CONF.hist = k;
+    db.ref('hist/' + CONTA.u.uid + '/' + k).set(h).catch(() => {});
+  }
+  function marcarHist(k, campos) { if (CONTA.u && k) db.ref('hist/' + CONTA.u.uid + '/' + k).update(campos).catch(() => {}); }
+  async function mostrarHist(el, uid) {
+    el.innerHTML = '<p class="vazia">Carregando…</p>';
+    let h;
+    try { await abrirBanco(); h = (await db.ref('hist/' + uid).orderByChild('t').limitToLast(15).once('value')).val() || {}; }
+    catch (err) { el.innerHTML = '<p class="vazia">Não deu para carregar as partidas.</p>'; return; }
+    const ks = Object.keys(h).filter(k => h[k] && h[k].t).sort((a, b) => h[b].t - h[a].t);
+    el.textContent = '';
+    if (!ks.length) { el.innerHTML = '<p class="vazia">Nenhuma partida online ainda.</p>'; return; }
+    for (const k of ks) {
+      const x = h[k], l = document.createElement('div'), r = document.createElement('b'), txt = document.createElement('span'), sub = document.createElement('small'), p = document.createElement('span');
+      l.className = 'hl';
+      r.className = 'r ' + x.res; r.textContent = x.res;
+      r.title = x.res === 'V' ? 'Vitória' : x.res === 'D' ? 'Derrota' : 'Empate';
+      txt.textContent = 'contra ' + (x.adv || '?');
+      const d = new Date(x.t);
+      sub.textContent = (NOME_MODO[x.modo] || 'Online') + ' · ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      txt.appendChild(sub);
+      p.className = 'p';
+      if (x.anulada) { p.textContent = 'anulada'; p.classList.add('nada'); p.title = 'Os jogadores não viram o mesmo resultado'; }
+      else if (typeof x.pts === 'number') { p.textContent = (x.pts > 0 ? '+' : x.pts < 0 ? '−' : '±') + Math.abs(x.pts); p.classList.add(x.pts > 0 ? 'mais' : x.pts < 0 ? 'menos' : 'nada'); }
+      else if (x.modo === 'rapida') { p.textContent = '…'; p.classList.add('nada'); p.title = 'Pontos ainda não confirmados'; }
+      l.append(r, txt, p);
+      if (x.rep && /^[?]replay=v2-[A-Za-z0-9-]+$/.test(x.rep)) {
+        const b = document.createElement('button');
+        b.textContent = 'Replay'; b.title = 'Assistir esta partida (abre em outra aba)';
+        b.addEventListener('click', () => window.open(location.origin + location.pathname + x.rep, '_blank'));
+        l.appendChild(b);
+      } else l.appendChild(document.createElement('i'));
+      el.appendChild(l);
+    }
+  }
+  async function abrirPerfil(uid, p) {
+    try { await abrirBanco(); } catch (err) { avisar('Sem conexão com o servidor.'); return; }
+    if (!p) { try { p = (await db.ref('usuarios/' + uid).once('value')).val(); } catch (err) { p = null; } }
+    if (!p) { avisar('Não deu para abrir esse perfil.'); return; }
+    $('#pfNome').textContent = p.nome || 'Jogador';
+    $('#pfLiga').textContent = ''; $('#pfLiga').appendChild(seloLiga(p.pontos));
+    numerosPerfil($('#pfNums'), p);
+    abrir('#mPerfil');
+    mostrarHist($('#pfHist'), uid);
+  }
+  $('#pfFechar').addEventListener('click', () => fechar('#mPerfil'));
+
   // ----- ranking -----
   async function abrirRanking() {
     try { await abrirBanco(); } catch (err) { avisar('Sem conexão com o servidor.'); return; }
@@ -2191,8 +2267,10 @@
       const p = dados[id], l = document.createElement('div'), n = document.createElement('span'), nome = document.createElement('b'), pt = document.createElement('span');
       l.className = 'rk' + (CONTA.u && id === CONTA.u.uid ? ' eu' : '');
       n.textContent = i < 3 ? ['🥇', '🥈', '🥉'][i] : (i + 1) + 'º';
-      nome.textContent = p.nome; pt.textContent = p.pontos;
-      nome.title = (p.vitorias || 0) + ' vitórias · ' + (p.derrotas || 0) + ' derrotas';
+      const nm = document.createElement('i');
+      nm.textContent = p.nome; nome.append(nm, seloLiga(p.pontos)); pt.textContent = p.pontos;
+      l.title = 'Ver o perfil de ' + p.nome;
+      l.addEventListener('click', () => { som('sel'); abrirPerfil(id, p); });
       l.append(n, nome, pt); lista.appendChild(l);
     });
   }
@@ -2202,6 +2280,157 @@
   // já logado de outra visita: abre o banco para lembrar a conta
   if (CHAVE) { try { if (localStorage.getItem('hexastra.logado')) abrirBanco().catch(() => {}); } catch (err) { /* sem armazenamento */ } }
   mostrarConta();
+
+  // ----- revanche (partida rápida): os dois pedem, quem criou a sala monta outra -----
+  const REV = { eu: false, ele: false, feito: false, saiu: false };
+  function zerarRevanche() { Object.assign(REV, { eu: false, ele: false, feito: false, saiu: false }); }
+  const novoCodigo = () => { let c = ''; while (c.length < 5) c += Math.random().toString(36).slice(2).toUpperCase().replace(/[^A-Z0-9]/g, ''); return c.slice(0, 5); };
+  function botaoRevanche() {
+    const b = $('#bRevanche'), ver = online() && cfg.rapida && !ON.espectador && estado.fim !== null;
+    b.classList.toggle('oculto-b', !ver);
+    if (!ver) return;
+    b.disabled = REV.eu || REV.saiu || REV.feito;
+    b.textContent = REV.saiu ? 'O adversário saiu' : REV.feito ? 'Preparando a revanche…' : REV.eu ? 'Esperando o adversário…' : REV.ele ? 'Aceitar revanche' : 'Revanche';
+    b.classList.toggle('primario', REV.ele && !REV.eu && !REV.saiu);
+  }
+  function pedirRevanche() {
+    if (REV.eu || REV.saiu || REV.feito) return;
+    REV.eu = true;
+    enviar({ t: 'revanche' });
+    botaoRevanche();
+    checarRevanche();
+  }
+  function checarRevanche() {
+    if (!ON.host || !REV.eu || !REV.ele || REV.feito) return;
+    REV.feito = true; botaoRevanche();
+    const codigo = novoCodigo();
+    enviar({ t: 'revancheVai', codigo });
+    setTimeout(() => { fechar('#mFim'); abrir('#mInicio'); sairOnline(); criarSala({ codigo }); }, 400);
+  }
+  $('#bRevanche').addEventListener('click', () => { som('sel'); pedirRevanche(); });
+
+  // ----- reações rápidas na partida online -----
+  const EMOTES = ['👍 Boa!', '😮 Uau!', '😅 Ops…', '🤔 Hmm…', '😂 kkk', '🤝 GG'];
+  let ultimoEmote = 0, semEmotes = false;
+  try { semEmotes = localStorage.getItem('hexastra.semEmotes') === '1'; } catch (err) { /* sem armazenamento */ }
+  function montarEmotes() {
+    const el = $('#emoteLista');
+    el.textContent = '';
+    EMOTES.forEach((txt, i) => {
+      const b = document.createElement('button');
+      b.textContent = txt;
+      b.addEventListener('click', () => mandarEmote(i));
+      el.appendChild(b);
+    });
+    const s = document.createElement('button');
+    s.className = 'silencio';
+    s.textContent = semEmotes ? '🔔 Mostrar reações dos outros' : '🔕 Esconder reações dos outros';
+    s.addEventListener('click', () => {
+      semEmotes = !semEmotes;
+      try { localStorage.setItem('hexastra.semEmotes', semEmotes ? '1' : '0'); } catch (err) { /* sem armazenamento */ }
+      montarEmotes();
+    });
+    el.appendChild(s);
+  }
+  montarEmotes();
+  $('#bEmote').addEventListener('click', ev => { ev.stopPropagation(); $('#emoteLista').classList.toggle('aberta'); });
+  document.addEventListener('pointerdown', ev => { if (!ev.target.closest('#emotes')) $('#emoteLista').classList.remove('aberta'); });
+  function mandarEmote(i) {
+    $('#emoteLista').classList.remove('aberta');
+    if (Date.now() - ultimoEmote < 2500) { avisar('Calma! Espere um pouco para mandar outra reação.'); return; }
+    ultimoEmote = Date.now();
+    enviar({ t: 'emote', s: ON.lado, e: i });
+    bolha(ON.lado, i);
+  }
+  function bolha(s, i) {
+    const txt = EMOTES[i | 0];
+    if (!txt || typeof s !== 'number' || s < 0) return;
+    const b = document.createElement('div'), cor = JOG[duplas() ? s % 2 : s];
+    b.className = 'bolha vidro';
+    b.textContent = (s === cfg.lado ? 'Você' : nomeAssento(s)) + ': ' + txt;
+    if (cor) b.style.setProperty('--cor', cor.css);
+    const caixa = $('#bolhas');
+    while (caixa.children.length > 3) caixa.firstChild.remove();
+    caixa.appendChild(b);
+    requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add('ver')));
+    setTimeout(() => { b.classList.remove('ver'); setTimeout(() => b.remove(), 400); }, 2800);
+  }
+
+  // ----- ao vivo: partidas em andamento que dá para assistir -----
+  // aovivo/CODIGO = { nome, jogo, nomes, t } (só salas sem senha; quem criou grava e apaga)
+  function publicarVivo(ids) {
+    if (!ON.host || ON.senhaSala || !ON.codigo) return;
+    tirarVivo();
+    const r = db.ref('aovivo/' + ON.codigo);
+    ON.refVivo = r;
+    r.onDisconnect().remove();
+    r.set({ nome: (ON.rapida ? 'Partida rápida' : ON.nomeSala || 'Sala').slice(0, 24), jogo: ON.jogo, nomes: ids.map(id => ON.nomes[id] || 'Bot').join(' × ').slice(0, 80), t: firebase.database.ServerValue.TIMESTAMP }).catch(() => {});
+  }
+  function tirarVivo() {
+    const r = ON.refVivo;
+    if (!r) return;
+    ON.refVivo = null;
+    r.onDisconnect().cancel();
+    r.remove().catch(() => {});
+  }
+  let refVivoLista = null, ouvindoVivo = false;
+  async function ouvirVivo() {
+    if (ouvindoVivo) return;
+    ouvindoVivo = true;
+    try { await abrirBanco(); } catch (err) { ouvindoVivo = false; listarVivo(null); return; }
+    if (!ouvindoVivo) return;
+    refVivoLista = db.ref('aovivo').orderByChild('t').limitToLast(30);
+    refVivoLista.on('value', s => listarVivo(s.val() || {}), () => listarVivo(null));
+  }
+  function pararVivo() {
+    ouvindoVivo = false;
+    if (refVivoLista) { refVivoLista.off(); refVivoLista = null; }
+  }
+  function listarVivo(d) {
+    const lista = $('#vivoLista');
+    lista.textContent = '';
+    const vazio = txt => { const p = document.createElement('p'); p.className = 'vazia'; p.textContent = txt; lista.appendChild(p); };
+    if (d === null) { vazio('Não deu para carregar as partidas ao vivo.'); return; }
+    const limite = agoraServidor() - 3 * 3600 * 1000;
+    const ids = Object.keys(d).filter(c => d[c] && d[c].t > limite && c !== ON.codigo).sort((a, b) => d[b].t - d[a].t);
+    if (!ids.length) { vazio('Nenhuma partida acontecendo agora.'); return; }
+    for (const c of ids) {
+      const x = d[c], linha = document.createElement('div'), nome = document.createElement('b'), info = document.createElement('small'), b = document.createElement('button');
+      linha.className = 'sala';
+      nome.textContent = x.nomes || x.nome;
+      info.textContent = (x.nome === 'Partida rápida' ? 'Partida rápida' : (NOME_JOGO[x.jogo] || 'Duelo') + ' · ' + x.nome) + ' · começou há ' + Math.max(1, Math.round((agoraServidor() - x.t) / 60000)) + ' min';
+      nome.appendChild(info);
+      b.textContent = 'Assistir';
+      b.addEventListener('click', () => { som('sel'); assistir(c); });
+      linha.append(nome, b);
+      lista.appendChild(linha);
+    }
+  }
+  // entra no canal só para ler: refaz as jogadas e acompanha as novas
+  async function assistir(codigo) {
+    sairFila(); sairOnline();
+    const sessao = ON.sessao;
+    statusOnline('Abrindo a partida…');
+    let canal, snap;
+    try { await abrirBanco(); canal = await canalDe(codigo, ''); snap = await db.ref('partidas/' + canal + '/msgs').orderByKey().once('value'); }
+    catch (err) { if (sessao === ON.sessao) statusOnline('Não deu para abrir a partida. Confira a internet.'); return; }
+    if (sessao !== ON.sessao) return;
+    const msgs = [];
+    let ultima = null;
+    snap.forEach(s => { ultima = s.key; try { const m = JSON.parse(s.val().m); if (m) { m.chave = s.key; msgs.push(m); } } catch (err) { /* mensagem estragada */ } });
+    let ini = -1, sala = -1;
+    msgs.forEach((m, i) => { if (m.t === 'inicio' || m.t === 'novo') ini = i; if (m.t === 'lobby') sala = i; });
+    if (ini < 0 || sala > ini) { statusOnline('Essa partida já acabou.'); return; }
+    const inicio = msgs.filter(m => m.t === 'inicio').pop() || {};
+    const acoes = msgs.slice(ini + 1).filter(m => m.t === 'acao' && m.a).map(m => ({ a: m.a, t: horaChave(m.chave) }));
+    ON.ref = db.ref('partidas/' + canal); ON.canal = canal; ON.codigo = codigo; ON.lado = -1; ON.id = 'v' + Math.random().toString(36).slice(2, 9);
+    ON.host = false; ON.espectador = true; ON.jogando = true; ON.jogadores = inicio.ids || []; ON.nomes = inicio.nomes || {}; ON.bots = inicio.bots || {};
+    ON.hostId = inicio.de; ON.tempo = inicio.tempo || 0;
+    cfg = { jogo: inicio.jogo || 'duelo', lados: inicio.lados || 2, modo: 'online', nivel: 'normal', lado: -1, pecas: inicio.pecas || 'todas', tempo: inicio.tempo || 0 };
+    iniciar(acoes, horaChave(msgs[ini].chave));
+    ouvirMsgs(ultima);
+    avisar('Você está assistindo. Os jogadores não veem você.');
+  }
 
   // ----- fila da partida rápida -----
   // fila/UID = { nome, pontos, t, par }; par = código da sala que o outro criou ('eu' = estou montando uma)
@@ -2352,7 +2581,7 @@
   function vigiar(ref, ev, fn) { ouvir(ref, ev, fn); ON.vigias.push([ref, ev, fn]); }
   // toda mensagem leva quem mandou (de), para cada um ignorar as próprias
   function enviar(msg) {
-    if (!ON.ref) return null;
+    if (!ON.ref || ON.espectador) return null;
     const r = ON.ref.child('msgs').push({ d: ON.lado, m: JSON.stringify(Object.assign({ de: ON.id }, msg)) });
     r.catch(() => {});
     return r.key;
@@ -2363,10 +2592,11 @@
     for (const [r, ev, f] of ON.ouvintes) r.off(ev, f);
     ON.ouvintes = [];
     tirarSala();
-    if (ON.ref) {
+    tirarVivo();
+    if (ON.ref && !ON.espectador) {
       if (ON.jogando) {
         // saiu de propósito: avisa os outros, que podem continuar se for 1 contra 1… ou esperar
-        if (ON.rapida && cfg.canal === ON.canal) acertarDuelo(ON.canal, 'desisto');
+        if (ON.rapida && cfg.canal === ON.canal && estado.fim === null) acertarDuelo(ON.canal, 'desisto');
         apagarRetomar();
         enviar({ t: 'saiu', s: ON.lado });
         const meu = ON.ref.child('pres/' + ON.lado);
@@ -2381,7 +2611,7 @@
         esp.onDisconnect().cancel(); esp.remove().catch(() => {});
       }
     }
-    ON.rapida = false;
+    ON.rapida = false; ON.espectador = false; ON.senhaSala = false;
     ON.ref = null; ON.codigo = null; ON.jogando = false; ON.pronta = null; ON.dadosSala = null; ON.host = false; ON.jogadores = []; ON.prontos = {}; ON.bots = {}; ON.vigias = [];
     fechar('#mSala');
   }
@@ -2474,6 +2704,7 @@
     const k = enviar({ t: 'inicio', ids, jogo: ON.jogo, lados, pecas: ON.pecas, nomes, bots: ON.bots, tempo: ON.tempo, uid: CONTA.u ? CONTA.u.uid : '' });
     ON.lado = ids.indexOf(ON.id);
     ligarPresenca();
+    publicarVivo(ids);
     comecarPartida(ON.jogo, lados, ids, ON.pecas, nomes, k ? horaChave(k) : 0);
   }
   // ----- tela da sala: jogadores, pronto e iniciar -----
@@ -2581,6 +2812,7 @@
     ids.forEach((id, i) => { ON.jogadores[i] = id; });
     ON.lado = ids.indexOf(ON.id);
     if (ON.host) {
+      tirarVivo();
       const meu = ON.ref.child('pres/' + ON.lado);
       meu.onDisconnect().cancel(); meu.remove().catch(() => {});
       // a sala volta para a lista de salas abertas
@@ -2763,9 +2995,23 @@
     } else if (!ON.jogando) return;
     else if (msg.t === 'novo') { if (!cfg.rapida) { fechar('#mFim'); iniciar(null, hora); } }
     else if (msg.t === 'fim') { if (typeof msg.s === 'number') { CONF.votos[msg.s] = { f: msg.f, h: msg.h }; apurar(false); } }
-    else if (msg.t === 'lobby' && msg.de === ON.hostId) entrarLobby();
+    else if (msg.t === 'lobby' && msg.de === ON.hostId) {
+      if (ON.espectador) { sairOnline(); abrir('#mInicio'); statusOnline('A partida acabou e os jogadores voltaram para a sala.'); }
+      else entrarLobby();
+    }
+    else if (msg.t === 'emote') { if (!semEmotes && typeof msg.s === 'number') bolha(msg.s, msg.e); }
+    else if (msg.t === 'revanche') { if (cfg.rapida && !ON.espectador) { if (!REV.ele && !REV.eu) avisar('O adversário quer revanche!'); REV.ele = true; botaoRevanche(); checarRevanche(); } }
+    else if (msg.t === 'revancheVai') {
+      if (cfg.rapida && !ON.espectador && msg.de === ON.hostId && /^[A-Z0-9]{5}$/.test(msg.codigo || '')) {
+        REV.feito = true;
+        fechar('#mFim'); abrir('#mInicio'); sairOnline();
+        entrarSala(msg.codigo, '', true);
+      }
+    }
     else if (msg.t === 'saiu') {
+      if (REV.feito) return;
       avisar(nomeAssento(msg.s) + ' saiu da partida.');
+      if (estado.fim !== null && cfg.rapida) { REV.saiu = true; botaoRevanche(); }
       // partida rápida: quem sai perde
       vencerPorAbandono('O adversário saiu da partida.');
     }
@@ -2791,7 +3037,7 @@
     try { await abrirBanco(); canal = await canalDe(codigo, senha); }
     catch (err) { if (sessao === ON.sessao) statusOnline('Não deu para carregar o modo online. Confira a internet.'); return; }
     if (sessao !== ON.sessao) return;
-    ON.codigo = codigo; ON.lado = 0; ON.id = 'h' + Math.random().toString(36).slice(2, 8); ON.canal = canal; ON.host = true; ON.hostId = ON.id;
+    ON.codigo = codigo; ON.lado = 0; ON.id = 'h' + Math.random().toString(36).slice(2, 8); ON.canal = canal; ON.host = true; ON.hostId = ON.id; ON.senhaSala = !!senha;
     ON.jogo = menu.jogo; ON.lados = menu.jogo === 'todos' ? 4 : menu.jogo === 'duplas' ? 4 : 2; ON.tempo = menu.tempo || 0;
     ON.vagas = vagasDe(ON.jogo, ON.lados); ON.jogadores = Array(ON.vagas).fill(null); ON.jogadores[0] = ON.id; ON.pecas = menu.pecas;
     ON.nomes = { [ON.id]: meuNome() }; ON.prontos = {}; ON.bots = {}; ON.nomeSala = nome;
@@ -3041,7 +3287,7 @@
   // online: zerou o tempo de alguém, a jogada "acabou o tempo" vai para todos
   function vigiarPrazo(s) {
     const passou = agoraServidor() - prazoDe(s);
-    if (passou < 0 || tempoAvisado === estado.jogada) return;
+    if (passou < 0 || tempoAvisado === estado.jogada || ON.espectador) return;
     if (s === cfg.lado) { if (pendente || !ocupado) tempoEsgotado(); return; }
     // de outro jogador (mesmo fora da partida): quem criou avisa logo, os outros esperam um pouco
     const espera = ON.host ? 1500 : 3500 + Math.max(0, cfg.lado) * 800;

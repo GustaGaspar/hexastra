@@ -37,6 +37,18 @@ const duelos = { "$canal": { ".read": "auth != null", ".validate": "$canal.match
   g: { ".write": W1, ".validate": g },
   pago: { ".write": W1, ".validate": "newData.val() === true" },
   "$outro": { ".validate": false } } } };
-const linha = '"usuarios": ' + JSON.stringify(usuarios) + ', "duelos": ' + JSON.stringify(duelos) + ',';
+// histórico de partidas: cada um escreve só o seu
+const str = n => ({ '.validate': 'newData.isString() && newData.val().length <= ' + n });
+const hist = { '$uid': { '.read': true, '.indexOn': ['t'], '$h': {
+  '.write': dono, '.validate': "newData.hasChildren(['t', 'res'])",
+  t: { '.validate': 'newData.isNumber()' }, res: { '.validate': "newData.isString() && newData.val().matches(/^[VDE]$/)" },
+  adv: str(80), modo: str(12), rep: { '.validate': "newData.isString() && newData.val().length <= 3000" },
+  pts: { '.validate': 'newData.isNumber()' }, anulada: { '.validate': 'newData.isBoolean()' }, '$outro': { '.validate': false } } } };
+// partidas ao vivo (como salas: aberto, quem criou grava e apaga)
+const aovivo = { '.read': true, '.indexOn': ['t'], '$c': { '.write': true,
+  '.validate': "$c.matches(/^[A-Z0-9]{5}$/) && newData.hasChildren(['nome', 'jogo', 'nomes', 't'])",
+  nome: str(24), jogo: { '.validate': "newData.isString() && newData.val().matches(/^(duelo|duplas|todos)$/)" }, nomes: str(80),
+  t: { '.validate': 'newData.isNumber() && newData.val() <= now' }, '$outro': { '.validate': false } } };
+const linha = '"usuarios": ' + JSON.stringify(usuarios) + ', "duelos": ' + JSON.stringify(duelos) + ', "hist": ' + JSON.stringify(hist) + ', "aovivo": ' + JSON.stringify(aovivo) + ',';
 require('fs').writeFileSync(__dirname + '/regras-linha.txt', linha);
 console.log(linha.length, pontos.length, g.length);
