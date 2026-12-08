@@ -3185,7 +3185,7 @@
     R, pos, cam, visao, pecas, executar,
     get estado() { return estado; }, get ocupado() { return ocupado; }, get tempos() { return tempos; }, get sel() { return sel; }, get alvos() { return alvos; },
     iniciar: c => { cfg = Object.assign({ jogo: 'duelo', lados: 4, modo: '2p', nivel: 'normal', lado: 0 }, c); iniciar(); },
-    selecionarMao, clique, jogar, desfazerJogada, linkReplay
+    selecionarMao, clique, jogar, desfazerJogada, linkReplay, acertarDuelo, ganho
   };
   if (params.has('sala')) {
     const codigo = params.get('sala').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), r = lerRetomar();
