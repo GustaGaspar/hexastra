@@ -1897,7 +1897,7 @@
 
   const BANCO = 'https://hexastra-9b819-default-rtdb.firebaseio.com';
   // chave web do projeto no Firebase (vazia = sem login de conta)
-  const CHAVE = '';
+  const CHAVE = 'AIzaSyAGnGDWjsBAe4B2L8UyX42WECaWkbm1NxE';
   let db = null, abrindo = null, refLista = null, ouvindo = false;
   function abrirBanco() {
     if (!abrindo) abrindo = (async () => {
