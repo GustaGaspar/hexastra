@@ -437,6 +437,15 @@
     'Essa partida já acabou.': 'This match is already over.',
     'Você está assistindo. Os jogadores não veem você.': "You're watching. The players can't see you.",
     'A partida acabou e os jogadores voltaram para a sala.': 'The match ended and the players went back to the room.',
+    // pré-jogada e chat online
+    'Pré-jogada pronta: vai sozinha na sua vez (Esc cancela)': 'Premove set: it plays itself on your turn (Esc cancels)',
+    'Pré-jogada: escolha a casa (Esc cancela)': 'Premove: choose the space (Esc cancels)',
+    'Mostrar ou esconder o chat': 'Show or hide the chat',
+    'Escreva e aperte Enter': 'Type and press Enter',
+    'Mensagem do chat': 'Chat message',
+    'Só os jogadores escrevem aqui': 'Only the players can write here',
+    'Calma! Espere um pouco para mandar outra mensagem.': 'Easy! Wait a moment before sending another message.',
+    'Não deu para mandar a mensagem.': "Couldn't send the message.",
 
     // ----- treino: painel -----
     'Primeiros passos': 'First steps',

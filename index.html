@@ -324,6 +324,34 @@
   #emoteLista button:hover { background: rgba(255,255,255,.14); }
   #emoteLista .silencio { font-size: 11.5px; opacity: .75; background: none; }
   @media (max-width: 900px) { #emotes { top: auto; bottom: 200px; right: 10px; } }
+  /* pré-jogada: bicho da reserva escolhido fora da vez */
+  .astro.pre { border-color: #b36bff; background: rgba(179, 107, 255, .18); }
+  /* chat da partida online (PC: embaixo, ao lado da reserva da esquerda) */
+  #chat { position: fixed; left: 242px; bottom: 18px; z-index: 5; width: 290px; padding: 0; border-radius: 14px; overflow: hidden;
+    opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .35s, transform .35s; }
+  #chat.ver { opacity: 1; transform: none; pointer-events: auto; }
+  #bChat { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; background: none; font-size: 13px; font-weight: 600; text-align: left; }
+  #bChat .seta { margin-left: auto; font-size: 12px; color: var(--txt2); transition: transform .3s; }
+  #chat.fechado #bChat .seta { transform: rotate(180deg); }
+  #chatNovas { min-width: 18px; padding: 1px 6px; border-radius: 999px; background: var(--a); color: #111; font-size: 11px; font-weight: 700; text-align: center; opacity: 0; transform: scale(.6); transition: opacity .25s, transform .25s; }
+  #chatNovas.ver { opacity: 1; transform: none; }
+  #chatCorpo { display: grid; grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows .3s, opacity .3s; }
+  #chat.fechado #chatCorpo { grid-template-rows: 0fr; opacity: 0; }
+  #chatCorpo > div { min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  #chatLista { max-height: 168px; overflow-y: auto; padding: 6px 12px; border-top: 1px solid var(--linha); display: flex; flex-direction: column; gap: 3px; font-size: 13px; line-height: 1.35; scrollbar-width: thin; }
+  #chatLista:empty { display: none; }
+  #chatLista .msg { overflow-wrap: anywhere; animation: surgir .3s ease; }
+  #chatLista .msg b { color: var(--cm, var(--txt2)); font-weight: 600; }
+  #chatLista .msg b::after { content: ': '; color: var(--txt2); }
+  #chatTexto { margin: 6px 8px 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--linha); background: rgba(0, 0, 0, .3); color: var(--txt); font: inherit; font-size: 13px; min-width: 0; }
+  #chatTexto:disabled { opacity: .55; }
+  @media (max-width: 900px) {
+    /* celular: começa recolhido, acima da reserva e à esquerda das reações */
+    #chat { left: 8px; right: 62px; bottom: 200px; width: auto; max-width: 360px; }
+    #chat.fechado { right: auto; }
+    #chatLista { max-height: 110px; }
+    #chatTexto { font-size: 16px; }
+  }
   .conta { text-align: center; width: min(380px, 100%); }
   .conta input { width: 100%; margin: 6px 0 12px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--linha); background: rgba(0, 0, 0, .3); color: var(--txt); font: inherit; font-size: 14px; box-sizing: border-box; }
   #fimConf, #fimPontos { margin: 8px 0 0; font-size: 13.5px; color: var(--txt2); } #fimConf:empty, #fimPontos:empty { display: none; }
@@ -453,7 +481,7 @@
     .tr-valores { grid-template-columns: 1fr; }
   }
 </style>
-<script src="i18n.js?v=57"></script>
+<script src="i18n.js?v=58"></script>
 </head>
 <body data-vez="0">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -486,6 +514,7 @@
 <div id="aviso" class="vidro"></div>
 <div id="bolhas"></div>
 <div id="emotes" class="oculto-b"><button id="bEmote" class="vidro" title="Mandar uma reação">😀</button><div id="emoteLista" class="vidro"></div></div>
+<div id="chat" class="vidro"><button id="bChat" title="Mostrar ou esconder o chat"><span>💬 Chat</span><span id="chatNovas"></span><b class="seta">▾</b></button><div id="chatCorpo"><div><div id="chatLista" aria-live="polite"></div><input id="chatTexto" maxlength="200" autocomplete="off" placeholder="Escreva e aperte Enter" aria-label="Mensagem do chat"></div></div></div>
 <div id="barraReplay" class="vidro"><button id="rpInicio" title="Começo (Home)">⏮</button><button id="rpVoltar" title="Voltar uma jogada (←)">◀</button><button id="rpTocar" title="Tocar/pausar (espaço)">▶</button><button id="rpAvancar" title="Avançar uma jogada (→)">▶▶</button><button id="rpFim" title="Final (End)">⏭</button><span id="rpNum"></span></div>
 
 <div class="modal" id="mInicio">
@@ -686,15 +715,15 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=57"></script>
+<script src="config.js?v=58"></script>
 <script>document.getElementById('bLingua').textContent = window.I18N && I18N.lang === 'en' ? 'PT' : 'EN';</script>
-<script src="lib/three.min.js?v=57"></script>
-<script src="desenhos.js?v=57"></script>
-<script src="fundos.js?v=57"></script>
-<script src="sons.js?v=57"></script>
-<script src="regras.js?v=57"></script>
-<script src="ia.js?v=57"></script>
-<script src="treino.js?v=57"></script>
-<script src="jogo.js?v=57"></script>
+<script src="lib/three.min.js?v=58"></script>
+<script src="desenhos.js?v=58"></script>
+<script src="fundos.js?v=58"></script>
+<script src="sons.js?v=58"></script>
+<script src="regras.js?v=58"></script>
+<script src="ia.js?v=58"></script>
+<script src="treino.js?v=58"></script>
+<script src="jogo.js?v=58"></script>
 </body>
 </html>

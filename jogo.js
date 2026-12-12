@@ -328,6 +328,8 @@
   let partida = 0, jogoAtivo = false, ocupado = true, passes = 0, motivoEmpate = '';
   let sel = null, alvos = new Map(), historico = [], vistas = new Map();
   let pendente = null, faltaConfirmar = 0, jogadaPendente = 0; // online: jogada feita e ainda não confirmada
+  // online: pré-jogada (pre = escolhendo, premove = guardada para a sua vez)
+  let pre = null, premove = null;
   let hoverK = null, cartaoHover = null, focoFim = false;
   const pecas = new Map();
   // online: quem criou a sala roda os bots e manda as jogadas deles
@@ -344,6 +346,8 @@
   // online: usa o nome que cada jogador escolheu
   const nomeAssento = s => (online() ? ON.nomes[ON.jogadores[s]] : cfg.modo === 'cpu' && s === cfg.lado ? limparNome($('#onApelido').value) : '') || corAssento(s);
   const obrigaSol = () => R.solObrigatorio(estado, estado.vez);
+  const minhaCor = () => (duplas() ? cfg.lado % 2 : cfg.lado);
+  const podePremover = () => online() && jogoAtivo && !ON.espectador && cfg.lado >= 0 && estado.fim === null && !pendente && travado();
 
   const pos = (k, nivel) => {
     const qr = R.deChave(k);
@@ -542,6 +546,93 @@
     if (o) anelHover.position.set(o.g.position.x, 0.02, o.g.position.z);
   }
   const pecaDoTopo = k => { const p = R.topo(estado, k); return p ? pecas.get(p.id) : null; };
+
+  // ---------- pré-jogada online (como no xadrez): escolhida na vez do outro, jogada sozinha na sua ----------
+  const grupoPre = new T.Group();
+  cena.add(grupoPre);
+  const novoMatPre = () => new T.MeshBasicMaterial({ color: 0xb36bff, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+  const matPre = { fundo: novoMatPre(), aro: novoMatPre(), alvo: novoMatPre() };
+  let preOpac = 0, preDes = 0;
+  // mesa de mentira: como se já fosse a sua vez (a conferência de verdade é na hora de jogar)
+  function mesaPre() { const e = R.clonar(estado); e.vez = minhaCor(); e.ult = null; return e; }
+  // só lances simples: colocar da reserva ou levar uma peça até uma casa
+  const simples = m => m.leva === undefined && m.de2 === undefined && m.ctrl === undefined && !m.troca;
+  function alvosPre(p) {
+    const e = mesaPre(), c = e.vez;
+    if (p.tipo === 'mao') return new Set(e.mao[c][p.t] > 0 && !(p.t === 'S' && R.solProibido(e, c)) ? R.locaisPor(e, c) : []);
+    const t = R.topo(e, p.k);
+    if (!t || R.dono(e, t) !== c || !e.sois[c].length) return new Set();
+    return new Set(R.movimentos(e, p.k, R.articulacoes(e)).filter(simples).map(m => m.para));
+  }
+  function escolherPre(p) {
+    const a = alvosPre(p);
+    if (!a.size) { if (p.k !== undefined) tremer(p.k); som('erro'); return; }
+    sel = null; premove = null;
+    pre = Object.assign(p, { alvos: a });
+    desenharPre(); atualizarHUD(); som('sel');
+  }
+  function guardarPre(k) {
+    premove = pre.tipo === 'mao' ? { tipo: 'por', t: pre.t, para: k } : { tipo: 'mover', de: pre.k, para: k };
+    pre = null;
+    desenharPre(); atualizarHUD(); som('sel');
+  }
+  function cancelarPre() {
+    if (!pre && !premove) return false;
+    pre = null; premove = null;
+    desenharPre(); atualizarHUD();
+    return true;
+  }
+  // a pré-jogada ainda vale na mesa de verdade?
+  function acharPre() {
+    const p = premove;
+    return R.acoes(estado).find(x => x.tipo === p.tipo && x.para === p.para && (p.tipo === 'por' ? x.t === p.t : x.de === p.de && simples(x))) || null;
+  }
+  function marcaPre(k, mat, clicavel) {
+    const g = new T.Group(), f = new T.Mesh(GEO.marcFundo, mat);
+    if (clicavel) f.userData.alvoPre = k;
+    g.add(f, new T.Mesh(GEO.marcAro, matPre.aro));
+    g.position.copy(pos(k, alturaEm(k)));
+    g.position.y += 0.035;
+    grupoPre.add(g);
+  }
+  function desenharPre() {
+    // sem nada: só apaga devagar
+    if (!pre && !premove) { preDes = 0; return; }
+    grupoPre.clear();
+    if (pre) pre.alvos.forEach(k => marcaPre(k, matPre.fundo, true));
+    if (premove) marcaPre(premove.para, matPre.alvo, false);
+    const de = pre ? pre.k : premove.de;
+    if (de !== undefined) {
+      const o = new T.Mesh(GEO.hoverAro, matPre.aro), p = pos(de, 0);
+      o.position.set(p.x, 0.02, p.z);
+      grupoPre.add(o);
+    }
+    preOpac = 0; preDes = 1;
+  }
+  function atualizarPre(t, dt) {
+    preOpac += (preDes - preOpac) * (1 - Math.exp(-dt * 12));
+    if (preDes === 0 && preOpac < 0.02 && grupoPre.children.length) grupoPre.clear();
+    const pulso = 0.75 + Math.sin(t * 3.4) * 0.25;
+    matPre.fundo.opacity = preOpac * 0.22 * pulso;
+    matPre.alvo.opacity = preOpac * 0.55 * pulso;
+    matPre.aro.opacity = preOpac * 0.9;
+  }
+  // clique na vez do outro: escolhe peça/casa da pré-jogada; clicar fora cancela
+  function cliquePre(h) {
+    if (pre && h && h.pre) { guardarPre(h.k); return; }
+    if (h && h.peca) {
+      const p = R.topo(estado, h.k);
+      if (p && R.dono(estado, p) === minhaCor()) {
+        if (pre && pre.k === h.k) cancelarPre(); else escolherPre({ tipo: 'peca', k: h.k });
+        return;
+      }
+      cancelarPre();
+      sel = { tipo: 'ver', k: h.k }; atualizarHUD();
+      return;
+    }
+    cancelarPre();
+    if (sel && sel.tipo === 'ver') { sel = null; atualizarHUD(); }
+  }
 
   // ---------- dicas do treino: casa dourada, X vermelho e caminho em pontinhos ----------
   const grupoDica = new T.Group();
@@ -777,13 +868,15 @@
     const objs = [];
     cena.updateMatrixWorld();
     if (alvos.size) for (const m of grupoMarc.children) objs.push(m.children[0]);
+    if (pre) for (const m of grupoPre.children) if (m.children[0] && m.children[0].userData.alvoPre !== undefined) objs.push(m.children[0]);
     pecas.forEach(o => objs.push(o.corpo));
     // marcação tem prioridade: a peça levantada não pode tapar o destino
     const hits = raio.intersectObjects(objs, false);
-    const hit = hits.find(x => x.object.userData.alvo !== undefined) || hits[0];
+    const hit = hits.find(x => x.object.userData.alvo !== undefined || x.object.userData.alvoPre !== undefined) || hits[0];
     if (!hit) return null;
     const ud = hit.object.userData;
     if (ud.alvo !== undefined) return { k: ud.alvo };
+    if (ud.alvoPre !== undefined) return { k: ud.alvoPre, pre: true };
     const o = pecas.get(ud.id);
     return o ? { k: o.k, peca: true } : null;
   }
@@ -804,6 +897,7 @@
     // online: clicar de novo na peça jogada confirma
     if (pendente) { if (h && h.k === casaPendente()) confirmarJogada(); return; }
     if (!podeJogar()) {
+      if (podePremover()) { cliquePre(h); return; }
       // fora da vez ainda dá para consultar uma peça
       if (h && h.peca && jogoAtivo) { sel = { tipo: 'ver', k: h.k }; atualizarHUD(); } else if (sel && sel.tipo === 'ver') { sel = null; atualizarHUD(); }
       return;
@@ -846,6 +940,12 @@
       if (h) {
         if (alvos.has(h.k)) k = h.k;
         else if (h.peca) { const p = R.topo(estado, h.k); if (p && R.dono(estado, p) === estado.vez) k = h.k; }
+      }
+    } else if (podePremover()) {
+      const h = apontar(x, y);
+      if (h) {
+        if (h.pre) k = h.k;
+        else if (h.peca) { const p = R.topo(estado, h.k); if (p && R.dono(estado, p) === minhaCor()) k = h.k; }
       }
     }
     hoverK = k;
@@ -890,6 +990,8 @@
     if (pont.size === 0) {
       arrasto = null;
       if (era && !era.moveu && era.botao === 0 && ev.type === 'pointerup') clique(ev.clientX, ev.clientY);
+      // botão direito sem arrastar cancela a pré-jogada
+      else if (era && !era.moveu && era.botao === 2 && ev.type === 'pointerup' && cancelarPre()) som('sel');
     }
   };
   canvas.addEventListener('pointerup', soltar);
@@ -934,7 +1036,12 @@
       el.innerHTML = `<button class="cab" title="Mostrar ou esconder as peças"><i></i><span>${nomeLado(c)}</span><img class="sel-ic" alt=""><span class="info-b" role="button" aria-label="Ver o que a peça faz">i</span><span class="rel"></span><small></small><b class="seta">▾</b></button><div class="info"><img class="ic" alt=""><div><b></b><p></p></div></div><div class="lista">` +
         R.conjunto(estado.pecas).map(t => `<button class="astro" data-t="${t}" title="${INFO[t].nome}">${icone(t, c)}<span class="nome">${INFO[t].nome}</span><span class="qtd"></span></button>`).join('') + '</div>';
       el.querySelectorAll('.astro').forEach(b => {
-        b.addEventListener('click', () => { if (c === estado.vez) { selecionarMao(b.dataset.t); if (sel && sel.tipo === 'mao') recolherMaos(); } });
+        b.addEventListener('click', () => {
+          if (podePremover() && c === minhaCor()) {
+            if (pre && pre.tipo === 'mao' && pre.t === b.dataset.t) cancelarPre(); else escolherPre({ tipo: 'mao', t: b.dataset.t });
+            if (pre) recolherMaos();
+          } else if (c === estado.vez) { selecionarMao(b.dataset.t); if (sel && sel.tipo === 'mao') recolherMaos(); }
+        });
         b.addEventListener('mouseenter', () => { cartaoHover = { t: b.dataset.t, c }; atualizarCartao(); });
         b.addEventListener('mouseleave', () => { cartaoHover = null; atualizarCartao(); });
       });
@@ -1008,6 +1115,7 @@
   function atualizarHUD() {
     document.body.classList.toggle('em-jogo', jogoAtivo);
     $('#emotes').classList.toggle('oculto-b', !(online() && jogoAtivo && !ON.espectador));
+    $('#chat').classList.toggle('ver', !!(online() && jogoAtivo && CHAT && CHAT.q));
     const v = estado.vez, fim = estado.fim !== null, humano = podeJogar();
     document.body.dataset.vez = fim && estado.fim >= 0 ? estado.fim : v;
     let nome = 'Hexastra', dica = '';
@@ -1016,7 +1124,7 @@
     else if (jogoAtivo) {
       nome = treino() ? 'Treino' : cfg.modo === 'replay' ? 'Replay: vez de ' + quem : 'Vez de ' + quem;
       if (pendente) { nome = 'Sua jogada'; dica = 'Clique na peça de novo para confirmar (' + faltaConfirmar + ')'; }
-      else if (travado()) dica = quem + ' está pensando…';
+      else if (travado()) dica = premove ? 'Pré-jogada pronta: vai sozinha na sua vez (Esc cancela)' : pre ? 'Pré-jogada: escolha a casa (Esc cancela)' : quem + ' está pensando…';
       else if (sel && sel.tipo === 'mao') dica = sel.t === 'S' && obrigaSol() ? preencher(estado.sois[v].length ? 'Coloque {o:S} segund{o:S} {S} do time' : '4ª jogada: coloque {o:S} {seu:S} {S}') : 'Escolha onde colocar: ' + INFO[sel.t].nome;
       else if (sel && sel.tipo === 'peca' && sel.ctrl !== undefined) dica = 'Controlando a peça rival: escolha a jogada dela';
       else if (sel && sel.tipo === 'peca') dica = sel.movs.some(m => m.leva !== undefined || m.troca || m.ctrl !== undefined) ? 'Escolha para onde mover, ou clique numa peça marcada para usar o poder' : 'Escolha para onde mover';
@@ -1026,9 +1134,11 @@
     }
     $('#vezNome').textContent = nome;
     $('#vezDica').textContent = dica;
+    const podePre = podePremover();
     for (let c = 0; c < estado.n; c++) {
       const el = $('#mao' + c);
       if (!el) continue;
+      const preAqui = podePre && c === minhaCor();
       el.classList.toggle('ativa', jogoAtivo && !fim && c === v);
       el.classList.toggle('fora', !estado.vivo[c]);
       el.querySelector('small').textContent = rotuloMao(c);
@@ -1037,7 +1147,8 @@
         b.querySelector('.qtd').textContent = '×' + n;
         b.classList.toggle('vazio', n === 0);
         b.classList.toggle('sel', !!sel && sel.tipo === 'mao' && sel.t === t && c === v);
-        b.disabled = !(humano && c === v && n > 0);
+        b.classList.toggle('pre', preAqui && ((!!pre && pre.tipo === 'mao' && pre.t === t) || (!!premove && premove.tipo === 'por' && premove.t === t)));
+        b.disabled = !(((humano && c === v) || preAqui) && n > 0);
       });
     }
     $('#bDesfazer').disabled = !humano || !historico.length || online();
@@ -1244,6 +1355,9 @@
     vistas.set(s, n);
     if (n >= 3 && estado.fim === null) { estado.fim = R.EMPATE; motivoEmpate = 'A mesma posição se repetiu 3 vezes.'; }
     sincronizar();
+    // a mesa mudou: refaz as casas da pré-jogada
+    if (pre) pre.alvos = alvosPre(pre);
+    if (pre || premove) desenharPre();
     atualizarHUD();
     if (a.tipo === 'por') await espera(0.5);
   }
@@ -1456,6 +1570,24 @@
       return;
     }
     ocupado = false;
+    if (online() && (pre || premove)) {
+      // pré-jogada: se ainda for válida, joga e envia na hora; senão some sem aviso
+      const a = premove ? acharPre() : null, p = pre;
+      cancelarPre();
+      if (a) {
+        await jogar(a);
+        if (id === partida && pendente) confirmarJogada();
+        return;
+      }
+      // ainda escolhendo: vira a seleção normal
+      if (p && !obrigaSol()) {
+        if (p.tipo === 'mao') selecionarMao(p.t);
+        else {
+          const t = R.topo(estado, p.k);
+          if (t && R.dono(estado, t) === estado.vez && R.movimentos(estado, p.k, R.articulacoes(estado)).length) selecionarPeca(p.k);
+        }
+      }
+    }
     atualizarHUD();
     // aviso de que chegou a sua vez (contra o computador ou online)
     if (estado.jogada > 0 && cfg.modo !== '2p') som('vez');
@@ -1563,6 +1695,7 @@
   async function encerrar() {
     // online: o fim pode chegar por dois caminhos (jogada e abandono); só vale o primeiro
     if (online()) { if (fimDe === partida) return; fimDe = partida; }
+    cancelarPre();
     const id = partida, f = estado.fim;
     ocupado = true;
     limparSelecao();
@@ -1633,6 +1766,8 @@
     if (Array.isArray(refazer)) for (const a of refazer) refazerJogada(a);
     filaRemota.length = 0; esperandoRemoto = null; pendente = null;
     sel = null; alvos = new Map(); marcDes = 0; focoFim = false;
+    pre = null; premove = null; desenharPre();
+    ligarChat();
     jogoAtivo = true; ocupado = true;
     if (visao.giro) { visao.giro = false; visao.elDes = 0.92; }
     visao.zoomDes = 1;
@@ -1855,6 +1990,7 @@
     if (ev.key === 'Escape') {
       if (!$('#mRegras').classList.contains('oculto')) fechar('#mRegras');
       else if (jogoAtivo && !$('#mInicio').classList.contains('oculto')) fechar('#mInicio');
+      else if (cancelarPre()) som('sel');
       else if (sel && !(sel.tipo === 'mao' && sel.t === 'S' && obrigaSol())) limparSelecao();
     } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z' && !online()) { ev.preventDefault(); desfazerJogada(); }
   });
@@ -2356,6 +2492,78 @@
     setTimeout(() => { b.classList.remove('ver'); setTimeout(() => b.remove(), 400); }, 2800);
   }
 
+  // ----- chat de texto na partida online: partidas/CANAL/chat (espectador só lê) -----
+  var CHAT = { q: null, fn: null, canal: '', desde: 0, ultimo: 0, novas: 0, aberto: !celular() };
+  try { const v = localStorage.getItem('hexastra.chatAberto'); if (v !== null && !celular()) CHAT.aberto = v === '1'; } catch (err) { /* sem armazenamento */ }
+  function ligarChat() {
+    if (!online() || !ON.ref) { desligarChat(); return; }
+    if (CHAT.q && CHAT.canal === ON.canal) return;
+    desligarChat();
+    $('#chatLista').textContent = '';
+    CHAT.canal = ON.canal; CHAT.desde = agoraServidor();
+    CHAT.q = ON.ref.child('chat').limitToLast(50);
+    CHAT.fn = s => mostrarChat(s.val());
+    CHAT.q.on('child_added', CHAT.fn);
+    const inp = $('#chatTexto');
+    inp.disabled = !!ON.espectador;
+    inp.placeholder = ON.espectador ? 'Só os jogadores escrevem aqui' : 'Escreva e aperte Enter';
+    abrirChat(CHAT.aberto);
+  }
+  function desligarChat() {
+    if (!CHAT) return;
+    if (CHAT.q) CHAT.q.off('child_added', CHAT.fn);
+    CHAT.q = null; CHAT.canal = ''; CHAT.novas = 0;
+    marcarNovas();
+    $('#chat').classList.remove('ver');
+  }
+  function marcarNovas() {
+    const n = $('#chatNovas');
+    if (CHAT.novas) n.textContent = CHAT.novas > 9 ? '9+' : String(CHAT.novas);
+    n.classList.toggle('ver', CHAT.novas > 0);
+  }
+  function abrirChat(sim) {
+    CHAT.aberto = sim;
+    $('#chat').classList.toggle('fechado', !sim);
+    if (sim) { CHAT.novas = 0; marcarNovas(); const l = $('#chatLista'); l.scrollTop = l.scrollHeight; }
+    try { if (!celular()) localStorage.setItem('hexastra.chatAberto', sim ? '1' : '0'); } catch (err) { /* sem armazenamento */ }
+  }
+  function mostrarChat(v) {
+    if (!v || typeof v.x !== 'string' || !v.x.trim()) return;
+    const eu = v.de === ON.id, s = typeof v.s === 'number' ? v.s : -1;
+    const cor = s >= 0 ? JOG[duplas() ? s % 2 : s] : null;
+    const el = document.createElement('div'), b = document.createElement('b'), t = document.createElement('span');
+    el.className = 'msg';
+    // texto dos jogadores: sempre textContent e sem tradução automática
+    b.textContent = eu ? 'Você' : (typeof v.n === 'string' && v.n.trim() ? v.n.slice(0, 24) : s >= 0 ? nomeAssento(s) : '?');
+    if (!eu) b.dataset.i18n = 'nao';
+    t.dataset.i18n = 'nao';
+    t.textContent = v.x.slice(0, 200);
+    if (cor) el.style.setProperty('--cm', cor.css);
+    el.append(b, t);
+    const lista = $('#chatLista');
+    const noFim = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 30;
+    lista.appendChild(el);
+    while (lista.children.length > 50) lista.firstChild.remove();
+    if (noFim || eu) lista.scrollTop = lista.scrollHeight;
+    if (!eu && !CHAT.aberto && typeof v.t === 'number' && v.t >= CHAT.desde) { CHAT.novas++; marcarNovas(); }
+  }
+  function mandarChat() {
+    const inp = $('#chatTexto'), x = inp.value.replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!x || !CHAT.q || !ON.ref || ON.espectador) return;
+    if (Date.now() - CHAT.ultimo < 1000) { avisar('Calma! Espere um pouco para mandar outra mensagem.'); return; }
+    CHAT.ultimo = Date.now();
+    inp.value = '';
+    ON.ref.child('chat').push({ de: ON.id, s: ON.lado, n: String(nomeAssento(ON.lado) || '').slice(0, 24), x, t: firebase.database.ServerValue.TIMESTAMP })
+      .catch(() => avisar('Não deu para mandar a mensagem.'));
+  }
+  $('#bChat').addEventListener('click', () => { som('sel'); abrirChat(!CHAT.aberto); });
+  // teclas do chat não chegam nos atalhos do jogo
+  $('#chatTexto').addEventListener('keydown', ev => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter') { ev.preventDefault(); mandarChat(); } else if (ev.key === 'Escape') ev.target.blur();
+  });
+  $('#chatTexto').addEventListener('keyup', ev => ev.stopPropagation());
+
   // ----- ao vivo: partidas em andamento que dá para assistir -----
   // aovivo/CODIGO = { nome, jogo, nomes, t } (só salas sem senha; quem criou grava e apaga)
   function publicarVivo(ids) {
@@ -2611,6 +2819,7 @@
         esp.onDisconnect().cancel(); esp.remove().catch(() => {});
       }
     }
+    desligarChat();
     ON.rapida = false; ON.espectador = false; ON.senhaSala = false;
     ON.ref = null; ON.codigo = null; ON.jogando = false; ON.pronta = null; ON.dadosSala = null; ON.host = false; ON.jogadores = []; ON.prontos = {}; ON.bots = {}; ON.vigias = [];
     fechar('#mSala');
@@ -2800,6 +3009,7 @@
     if (!online() || !ON.ref) return;
     partida++;
     jogoAtivo = false; ocupado = true; pendente = null; clearInterval(relogioConfirmar);
+    cancelarPre();
     filaRemota.length = 0; esperandoRemoto = null;
     fechar('#mFim'); fechar('#mInicio');
     limparSelecao();
@@ -3351,6 +3561,7 @@
     FUNDO.anim(tempo, visao.alvo);
     atualizarCamera(dt);
     atualizarMarcadores(tempo, dt);
+    atualizarPre(tempo, dt);
     atualizarDicas(tempo, dt);
     atualizarSelo(dt);
     andarRelogio(agora);
@@ -3372,6 +3583,7 @@
     historico = []; vistas = new Map(); passes = 0; motivoEmpate = ''; perdeuTempo = null;
     filaRemota.length = 0; esperandoRemoto = null; pendente = null;
     sel = null; alvos = new Map(); marcDes = 0; focoFim = false;
+    pre = null; premove = null; desenharPre();
     jogoAtivo = true; ocupado = true;
     if (visao.giro) { visao.giro = false; visao.elDes = 0.92; }
     visao.zoomDes = 1;
@@ -3431,7 +3643,9 @@
     R, pos, cam, visao, pecas, executar,
     get estado() { return estado; }, get ocupado() { return ocupado; }, get tempos() { return tempos; }, get sel() { return sel; }, get alvos() { return alvos; },
     iniciar: c => { cfg = Object.assign({ jogo: 'duelo', lados: 4, modo: '2p', nivel: 'normal', lado: 0 }, c); iniciar(); },
-    selecionarMao, clique, jogar, desfazerJogada, linkReplay, acertarDuelo, ganho
+    selecionarMao, clique, jogar, desfazerJogada, linkReplay, acertarDuelo, ganho,
+    get pre() { return pre; }, get premove() { return premove; }, get pendente() { return pendente; }, escolherPre, guardarPre, cancelarPre, mostrarChat,
+    chegou: a => { filaRemota.push({ a, t: 0 }); if (esperandoRemoto) { const f = esperandoRemoto; esperandoRemoto = null; f(); } }
   };
   if (params.has('sala')) {
     const codigo = params.get('sala').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), r = lerRetomar();
