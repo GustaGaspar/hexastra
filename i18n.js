@@ -512,6 +512,8 @@
   const PADROES = [
     // vez, relógio, replay, treino
     ['Jogada {#n} de {#n}', 'Move $1 of $2'],
+    ['{#n} pré-jogadas na fila, uma por vez (Esc cancela)', '$1 premoves queued, one per turn (Esc cancels)'],
+    ['Limite de {#n} pré-jogadas.', 'Limit of $1 premoves.'],
     ['{#n} de {#n}', '$1 of $2'],
     ['Replay: vez de {#N}', "Replay: $1's turn"],
     ['Vez de {#N}', "$1's turn"],

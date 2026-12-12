@@ -328,8 +328,9 @@
   let partida = 0, jogoAtivo = false, ocupado = true, passes = 0, motivoEmpate = '';
   let sel = null, alvos = new Map(), historico = [], vistas = new Map();
   let pendente = null, faltaConfirmar = 0, jogadaPendente = 0; // online: jogada feita e ainda não confirmada
-  // online: pré-jogada (pre = escolhendo, premove = guardada para a sua vez)
-  let pre = null, premove = null;
+  // online: pré-jogadas (pre = escolhendo, filaPre = fila guardada para as suas próximas vezes)
+  let pre = null;
+  const filaPre = [];
   let hoverK = null, cartaoHover = null, focoFim = false;
   const pecas = new Map();
   // online: quem criou a sala roda os bots e manda as jogadas deles
@@ -547,91 +548,125 @@
   }
   const pecaDoTopo = k => { const p = R.topo(estado, k); return p ? pecas.get(p.id) : null; };
 
-  // ---------- pré-jogada online (como no xadrez): escolhida na vez do outro, jogada sozinha na sua ----------
+  // ---------- pré-jogadas online (fila, como no chess.com): escolhidas na vez do outro, jogadas uma por vez ----------
+  const MAX_PRE = 10;
   const grupoPre = new T.Group();
   cena.add(grupoPre);
   const novoMatPre = () => new T.MeshBasicMaterial({ color: 0xb36bff, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
-  const matPre = { fundo: novoMatPre(), aro: novoMatPre(), alvo: novoMatPre() };
-  let preOpac = 0, preDes = 0;
-  // mesa de mentira: como se já fosse a sua vez (a conferência de verdade é na hora de jogar)
-  function mesaPre() { const e = R.clonar(estado); e.vez = minhaCor(); e.ult = null; return e; }
+  const matPre = { fundo: novoMatPre(), aro: novoMatPre(), alvo: novoMatPre(), fantasma: novoMatPre() };
+  let preOpac = 0, preDes = 0, spritesPre = [];
   // só lances simples: colocar da reserva ou levar uma peça até uma casa
   const simples = m => m.leva === undefined && m.de2 === undefined && m.ctrl === undefined && !m.troca;
+  const acharEm = (e, p) => R.acoes(e).find(x => x.tipo === p.tipo && x.para === p.para && (p.tipo === 'por' ? x.t === p.t : x.de === p.de && simples(x))) || null;
+  // mesa de mentira: a de agora com as pré-jogadas da fila aplicadas, e de novo na sua vez
+  // passos: para cada pré-jogada, a altura do destino e o bicho (para desenhar)
+  function mesaPre(passos) {
+    const e = R.clonar(estado), c = minhaCor();
+    e.vez = c; e.ult = null;
+    for (let i = 0; i < filaPre.length; i++) {
+      const p = filaPre[i], a = e.fim === null ? acharEm(e, p) : null;
+      if (!a) { e.ruim = i; break; }
+      if (passos) passos.push({ k: p.para, nivel: (e.cel.get(p.para) || []).length, t: p.tipo === 'por' ? p.t : R.topo(e, p.de).t });
+      R.aplicar(e, a);
+      e.vez = c; e.ult = null;
+    }
+    return e;
+  }
+  // a mesa mudou: a primeira que ficou ilegal sai, junto com todas as seguintes
+  function podarFila() { const e = mesaPre(); if (e.ruim !== undefined) filaPre.length = e.ruim; }
   function alvosPre(p) {
     const e = mesaPre(), c = e.vez;
+    if (e.fim !== null) return new Set();
     if (p.tipo === 'mao') return new Set(e.mao[c][p.t] > 0 && !(p.t === 'S' && R.solProibido(e, c)) ? R.locaisPor(e, c) : []);
     const t = R.topo(e, p.k);
     if (!t || R.dono(e, t) !== c || !e.sois[c].length) return new Set();
     return new Set(R.movimentos(e, p.k, R.articulacoes(e)).filter(simples).map(m => m.para));
   }
   function escolherPre(p) {
+    if (filaPre.length >= MAX_PRE) { avisar('Limite de ' + MAX_PRE + ' pré-jogadas.'); som('erro'); return; }
     const a = alvosPre(p);
-    if (!a.size) { if (p.k !== undefined) tremer(p.k); som('erro'); return; }
-    sel = null; premove = null;
+    if (!a.size) { if (p.k !== undefined && pecaDoTopo(p.k)) tremer(p.k); som('erro'); return; }
+    sel = null;
     pre = Object.assign(p, { alvos: a });
     desenharPre(); atualizarHUD(); som('sel');
   }
   function guardarPre(k) {
-    premove = pre.tipo === 'mao' ? { tipo: 'por', t: pre.t, para: k } : { tipo: 'mover', de: pre.k, para: k };
+    filaPre.push(pre.tipo === 'mao' ? { tipo: 'por', t: pre.t, para: k } : { tipo: 'mover', de: pre.k, para: k });
     pre = null;
     desenharPre(); atualizarHUD(); som('sel');
   }
   function cancelarPre() {
-    if (!pre && !premove) return false;
-    pre = null; premove = null;
+    if (!pre && !filaPre.length) return false;
+    pre = null; filaPre.length = 0;
     desenharPre(); atualizarHUD();
     return true;
   }
-  // a pré-jogada ainda vale na mesa de verdade?
-  function acharPre() {
-    const p = premove;
-    return R.acoes(estado).find(x => x.tipo === p.tipo && x.para === p.para && (p.tipo === 'por' ? x.t === p.t : x.de === p.de && simples(x))) || null;
+  // bicho fantasma com o número da ordem na fila
+  const texPre = {};
+  function texturaPre(t, c, n) {
+    const ch = t + c + '-' + n;
+    if (!texPre[ch]) {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 128;
+      D.desenhar(cv, t, corHex(JOG[c].fig), bordaDe(c));
+      const x = cv.getContext('2d');
+      x.fillStyle = '#b36bff'; x.beginPath(); x.arc(102, 26, 24, 0, TAU); x.fill();
+      x.fillStyle = '#fff'; x.font = 'bold 30px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n), 102, 28);
+      texPre[ch] = new T.CanvasTexture(cv);
+    }
+    return texPre[ch];
   }
-  function marcaPre(k, mat, clicavel) {
+  function marcaPre(k, nivel, mat, ud) {
     const g = new T.Group(), f = new T.Mesh(GEO.marcFundo, mat);
-    if (clicavel) f.userData.alvoPre = k;
+    Object.assign(f.userData, ud);
     g.add(f, new T.Mesh(GEO.marcAro, matPre.aro));
-    g.position.copy(pos(k, alturaEm(k)));
+    g.position.copy(pos(k, nivel));
     g.position.y += 0.035;
     grupoPre.add(g);
+    return g;
   }
   function desenharPre() {
     // sem nada: só apaga devagar
-    if (!pre && !premove) { preDes = 0; return; }
-    grupoPre.clear();
-    if (pre) pre.alvos.forEach(k => marcaPre(k, matPre.fundo, true));
-    if (premove) marcaPre(premove.para, matPre.alvo, false);
-    const de = pre ? pre.k : premove.de;
-    if (de !== undefined) {
-      const o = new T.Mesh(GEO.hoverAro, matPre.aro), p = pos(de, 0);
-      o.position.set(p.x, 0.02, p.z);
-      grupoPre.add(o);
-    }
+    if (!pre && !filaPre.length) { preDes = 0; return; }
+    grupoPre.clear(); spritesPre = [];
+    const passos = [], e = mesaPre(passos), c = minhaCor();
+    passos.forEach((s, i) => {
+      marcaPre(s.k, s.nivel, matPre.alvo, { filaK: s.k });
+      const g = new T.Group(), corpo = new T.Mesh(GEO.hex, matPre.fantasma);
+      const sp = new T.Sprite(new T.SpriteMaterial({ map: texturaPre(s.t, c, i + 1), transparent: true, opacity: 0, depthWrite: false }));
+      sp.scale.setScalar(0.85); sp.position.y = ALT + 0.45;
+      g.add(corpo, sp);
+      g.position.copy(pos(s.k, s.nivel));
+      grupoPre.add(g); spritesPre.push(sp.material);
+    });
+    if (pre) pre.alvos.forEach(k => marcaPre(k, (e.cel.get(k) || []).length, matPre.fundo, { alvoPre: k }));
     preOpac = 0; preDes = 1;
   }
   function atualizarPre(t, dt) {
     preOpac += (preDes - preOpac) * (1 - Math.exp(-dt * 12));
-    if (preDes === 0 && preOpac < 0.02 && grupoPre.children.length) grupoPre.clear();
+    if (preDes === 0 && preOpac < 0.02 && grupoPre.children.length) { grupoPre.clear(); spritesPre = []; }
     const pulso = 0.75 + Math.sin(t * 3.4) * 0.25;
     matPre.fundo.opacity = preOpac * 0.22 * pulso;
-    matPre.alvo.opacity = preOpac * 0.55 * pulso;
+    matPre.alvo.opacity = preOpac * 0.5 * pulso;
     matPre.aro.opacity = preOpac * 0.9;
+    matPre.fantasma.opacity = preOpac * 0.3;
+    for (const m of spritesPre) m.opacity = preOpac * 0.75;
   }
-  // clique na vez do outro: escolhe peça/casa da pré-jogada; clicar fora cancela
+  // clique na vez do outro: escolhe peça/casa da próxima pré-jogada (sobre a mesa já com a fila aplicada)
   function cliquePre(h) {
     if (pre && h && h.pre) { guardarPre(h.k); return; }
-    if (h && h.peca) {
-      const p = R.topo(estado, h.k);
-      if (p && R.dono(estado, p) === minhaCor()) {
-        if (pre && pre.k === h.k) cancelarPre(); else escolherPre({ tipo: 'peca', k: h.k });
+    if (h && (h.peca || h.fila)) {
+      const e = mesaPre(), p = R.topo(e, h.k);
+      if (p && R.dono(e, p) === minhaCor()) {
+        if (pre && pre.k === h.k) { pre = null; desenharPre(); atualizarHUD(); } else escolherPre({ tipo: 'peca', k: h.k });
         return;
       }
-      cancelarPre();
-      sel = { tipo: 'ver', k: h.k }; atualizarHUD();
-      return;
     }
-    cancelarPre();
-    if (sel && sel.tipo === 'ver') { sel = null; atualizarHUD(); }
+    // clicar fora: primeiro larga a escolha; sem escolha, apaga a fila
+    if (pre) { pre = null; desenharPre(); atualizarHUD(); }
+    else if (cancelarPre()) som('sel');
+    else if (h && h.peca) { sel = { tipo: 'ver', k: h.k }; atualizarHUD(); }
+    else if (sel && sel.tipo === 'ver') { sel = null; atualizarHUD(); }
   }
 
   // ---------- dicas do treino: casa dourada, X vermelho e caminho em pontinhos ----------
@@ -868,15 +903,16 @@
     const objs = [];
     cena.updateMatrixWorld();
     if (alvos.size) for (const m of grupoMarc.children) objs.push(m.children[0]);
-    if (pre) for (const m of grupoPre.children) if (m.children[0] && m.children[0].userData.alvoPre !== undefined) objs.push(m.children[0]);
+    if (pre || filaPre.length) for (const m of grupoPre.children) { const f = m.children[0]; if (f && (f.userData.alvoPre !== undefined || f.userData.filaK !== undefined)) objs.push(f); }
     pecas.forEach(o => objs.push(o.corpo));
     // marcação tem prioridade: a peça levantada não pode tapar o destino
     const hits = raio.intersectObjects(objs, false);
-    const hit = hits.find(x => x.object.userData.alvo !== undefined || x.object.userData.alvoPre !== undefined) || hits[0];
+    const hit = hits.find(x => x.object.userData.alvo !== undefined || x.object.userData.alvoPre !== undefined) || hits.find(x => x.object.userData.filaK !== undefined) || hits[0];
     if (!hit) return null;
     const ud = hit.object.userData;
     if (ud.alvo !== undefined) return { k: ud.alvo };
     if (ud.alvoPre !== undefined) return { k: ud.alvoPre, pre: true };
+    if (ud.filaK !== undefined) return { k: ud.filaK, fila: true };
     const o = pecas.get(ud.id);
     return o ? { k: o.k, peca: true } : null;
   }
@@ -944,7 +980,7 @@
     } else if (podePremover()) {
       const h = apontar(x, y);
       if (h) {
-        if (h.pre) k = h.k;
+        if (h.pre || h.fila) k = h.k;
         else if (h.peca) { const p = R.topo(estado, h.k); if (p && R.dono(estado, p) === minhaCor()) k = h.k; }
       }
     }
@@ -1038,7 +1074,7 @@
       el.querySelectorAll('.astro').forEach(b => {
         b.addEventListener('click', () => {
           if (podePremover() && c === minhaCor()) {
-            if (pre && pre.tipo === 'mao' && pre.t === b.dataset.t) cancelarPre(); else escolherPre({ tipo: 'mao', t: b.dataset.t });
+            if (pre && pre.tipo === 'mao' && pre.t === b.dataset.t) { pre = null; desenharPre(); atualizarHUD(); } else escolherPre({ tipo: 'mao', t: b.dataset.t });
             if (pre) recolherMaos();
           } else if (c === estado.vez) { selecionarMao(b.dataset.t); if (sel && sel.tipo === 'mao') recolherMaos(); }
         });
@@ -1124,7 +1160,7 @@
     else if (jogoAtivo) {
       nome = treino() ? 'Treino' : cfg.modo === 'replay' ? 'Replay: vez de ' + quem : 'Vez de ' + quem;
       if (pendente) { nome = 'Sua jogada'; dica = 'Clique na peça de novo para confirmar (' + faltaConfirmar + ')'; }
-      else if (travado()) dica = premove ? 'Pré-jogada pronta: vai sozinha na sua vez (Esc cancela)' : pre ? 'Pré-jogada: escolha a casa (Esc cancela)' : quem + ' está pensando…';
+      else if (travado()) dica = pre ? 'Pré-jogada: escolha a casa (Esc cancela)' : filaPre.length === 1 ? 'Pré-jogada pronta: vai sozinha na sua vez (Esc cancela)' : filaPre.length ? filaPre.length + ' pré-jogadas na fila, uma por vez (Esc cancela)' : quem + ' está pensando…';
       else if (sel && sel.tipo === 'mao') dica = sel.t === 'S' && obrigaSol() ? preencher(estado.sois[v].length ? 'Coloque {o:S} segund{o:S} {S} do time' : '4ª jogada: coloque {o:S} {seu:S} {S}') : 'Escolha onde colocar: ' + INFO[sel.t].nome;
       else if (sel && sel.tipo === 'peca' && sel.ctrl !== undefined) dica = 'Controlando a peça rival: escolha a jogada dela';
       else if (sel && sel.tipo === 'peca') dica = sel.movs.some(m => m.leva !== undefined || m.troca || m.ctrl !== undefined) ? 'Escolha para onde mover, ou clique numa peça marcada para usar o poder' : 'Escolha para onde mover';
@@ -1147,7 +1183,7 @@
         b.querySelector('.qtd').textContent = '×' + n;
         b.classList.toggle('vazio', n === 0);
         b.classList.toggle('sel', !!sel && sel.tipo === 'mao' && sel.t === t && c === v);
-        b.classList.toggle('pre', preAqui && ((!!pre && pre.tipo === 'mao' && pre.t === t) || (!!premove && premove.tipo === 'por' && premove.t === t)));
+        b.classList.toggle('pre', preAqui && ((!!pre && pre.tipo === 'mao' && pre.t === t) || filaPre.some(p => p.tipo === 'por' && p.t === t)));
         b.disabled = !(((humano && c === v) || preAqui) && n > 0);
       });
     }
@@ -1356,8 +1392,11 @@
     if (n >= 3 && estado.fim === null) { estado.fim = R.EMPATE; motivoEmpate = 'A mesma posição se repetiu 3 vezes.'; }
     sincronizar();
     // a mesa mudou: refaz as casas da pré-jogada
-    if (pre) pre.alvos = alvosPre(pre);
-    if (pre || premove) desenharPre();
+    if (pre || filaPre.length) {
+      podarFila();
+      if (pre) pre.alvos = alvosPre(pre);
+      desenharPre();
+    }
     atualizarHUD();
     if (a.tipo === 'por') await espera(0.5);
   }
@@ -1570,16 +1609,17 @@
       return;
     }
     ocupado = false;
-    if (online() && (pre || premove)) {
-      // pré-jogada: se ainda for válida, joga e envia na hora; senão some sem aviso
-      const a = premove ? acharPre() : null, p = pre;
-      cancelarPre();
+    if (online() && (pre || filaPre.length)) {
+      // fila: a 1ª vai agora (se valer) e as outras esperam as próximas vezes; se não valer, some a fila toda
+      const a = filaPre.length ? acharEm(estado, filaPre[0]) : null, p = filaPre.length ? null : pre;
       if (a) {
+        filaPre.shift(); pre = null;
         await jogar(a);
         if (id === partida && pendente) confirmarJogada();
         return;
       }
-      // ainda escolhendo: vira a seleção normal
+      cancelarPre();
+      // ainda escolhendo (sem fila): vira a seleção normal
       if (p && !obrigaSol()) {
         if (p.tipo === 'mao') selecionarMao(p.t);
         else {
@@ -1766,7 +1806,7 @@
     if (Array.isArray(refazer)) for (const a of refazer) refazerJogada(a);
     filaRemota.length = 0; esperandoRemoto = null; pendente = null;
     sel = null; alvos = new Map(); marcDes = 0; focoFim = false;
-    pre = null; premove = null; desenharPre();
+    pre = null; filaPre.length = 0; desenharPre();
     ligarChat();
     jogoAtivo = true; ocupado = true;
     if (visao.giro) { visao.giro = false; visao.elDes = 0.92; }
@@ -3583,7 +3623,7 @@
     historico = []; vistas = new Map(); passes = 0; motivoEmpate = ''; perdeuTempo = null;
     filaRemota.length = 0; esperandoRemoto = null; pendente = null;
     sel = null; alvos = new Map(); marcDes = 0; focoFim = false;
-    pre = null; premove = null; desenharPre();
+    pre = null; filaPre.length = 0; desenharPre();
     jogoAtivo = true; ocupado = true;
     if (visao.giro) { visao.giro = false; visao.elDes = 0.92; }
     visao.zoomDes = 1;
@@ -3644,7 +3684,7 @@
     get estado() { return estado; }, get ocupado() { return ocupado; }, get tempos() { return tempos; }, get sel() { return sel; }, get alvos() { return alvos; },
     iniciar: c => { cfg = Object.assign({ jogo: 'duelo', lados: 4, modo: '2p', nivel: 'normal', lado: 0 }, c); iniciar(); },
     selecionarMao, clique, jogar, desfazerJogada, linkReplay, acertarDuelo, ganho,
-    get pre() { return pre; }, get premove() { return premove; }, get pendente() { return pendente; }, escolherPre, guardarPre, cancelarPre, mostrarChat,
+    get pre() { return pre; }, get fila() { return filaPre; }, get pendente() { return pendente; }, escolherPre, guardarPre, cancelarPre, mostrarChat,
     chegou: a => { filaRemota.push({ a, t: 0 }); if (esperandoRemoto) { const f = esperandoRemoto; esperandoRemoto = null; f(); } }
   };
   if (params.has('sala')) {
