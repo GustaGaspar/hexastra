@@ -117,6 +117,26 @@
     'Impossível': 'Impossible',
     'Agressivo': 'Aggressive',
     'Joga para cercar a sua Rainha o mais rápido possível': 'Plays to surround your Queen as fast as possible',
+    // bots com rosto, Clássico/Variantes e sala online
+    'Clássico': 'Classic',
+    'Variantes': 'Variants',
+    'Duplas, Todos contra Todos': 'Doubles, Free-for-all',
+    '3 ou 4 jogadores, cada um por si': '3 or 4 players, every player for themselves',
+    'Modos da casa, com mais jogadores. Escolha um e ajuste o resto na tela anterior.': 'House modes, with more players. Pick one and set up the rest on the previous screen.',
+    'Seis adversários, do Pedrinho ao Mestre Akira': 'Six opponents, from Pedrinho to Master Akira',
+    'Mestre Akira': 'Master Akira',
+    'Pedrinho tem 8 anos e está aprendendo agora. Erra bastante e deixa muita coisa passar.': 'Pedrinho is 8 and just learning. He makes lots of mistakes and misses a lot.',
+    'Bia joga por diversão. Conhece as regras, mas se distrai e deixa brechas.': 'Bia plays for fun. She knows the rules, but gets distracted and leaves openings.',
+    'Carlos joga no clube toda semana. Não perdoa erro bobo.': 'Carlos plays at the club every week. He punishes silly mistakes.',
+    'Marina é campeã da cidade. Pensa várias jogadas à frente.': 'Marina is the city champion. She thinks several moves ahead.',
+    'Mestre Akira joga há 50 anos. Quase nunca erra.': 'Master Akira has played for 50 years. He almost never makes a mistake.',
+    'Rex, o Brigão, só quer cercar {o:S} {seu:S} {S}. Ataca sem parar, mesmo arriscando.': 'Rex the Brawler only wants to surround your {S}. He attacks nonstop, even when it is risky.',
+    'Jogar de novo (trocar cores)': 'Play again (swap colors)',
+    'Mesma sala e mesmas regras; as cores se revezam': 'Same room and rules; the colors rotate',
+    'Trocar lados e regras': 'Change seats and rules',
+    'Todos voltam para a sala (mesmo link) para trocar de lugar, times, bots e regras': 'Everyone goes back to the room (same link) to change seats, teams, bots and rules',
+    'Pedido enviado: o anfitrião vai levar todos para a sala.': 'Request sent: the host will take everyone back to the room.',
+    'Trocar de lugar': 'Swap seats',
     'Você joga com': 'You play as',
     'Sala': 'Room',
     'Nome da sala': 'Room name',
@@ -587,6 +607,9 @@
     ['Ir para o time {#N}', 'Join the $1 team'],
     ['Jogar com {#N}', 'Play as $1'],
     ['Adicionar bot {#T}', 'Add $1 bot'],
+    ['Variantes: {#T}', 'Variants: $1'],
+    ['você + {#N}', 'you + $1'],
+    ['{#N} chamou todos para a sala.', '$1 called everyone back to the room.'],
     ['Esperando {#n} jogadores entrarem. Mande o link ou espere aparecerem pela lista.', 'Waiting for $1 players to join. Send the link or wait for people to show up from the list.'],
     ['Esperando {#n} jogadores ficarem prontos.', 'Waiting for $1 players to get ready.'],
     ['Dá para começar com {#n} jogadores ou esperar mais alguém.', 'You can start with $1 players or wait for someone else.'],
@@ -960,6 +983,7 @@
     if ((m = /^(\S+) ([0-9]+)$/.exec(v)) && CORES[m[1]]) return CORES[m[1]] + ' ' + m[2];
     if ((m = /^Bot (\S+)( [0-9]+)?$/.exec(v)) && NIVEIS[m[1]]) return 'Bot ' + NIVEIS[m[1]] + (m[2] || '');
     if ((m = /^Jogador( [0-9]+)?$/.exec(v))) return 'Player' + (m[1] || '');
+    if ((m = /^Mestre Akira( [0-9]+)?$/.exec(v))) return 'Master Akira' + (m[1] || '');
     if (v === 'Um jogador') return 'A player';
     if (v === 'Você') return 'You';
     if (v === 'o jogador') return 'the player';

@@ -136,8 +136,8 @@
   .cartoes button.on { border-color: var(--a); background: rgba(255, 162, 58, .12); }
   .topo-tela { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
   .topo-tela h2 { margin: 0; }
-  #bVoltarModo { width: 36px; height: 36px; border-radius: 11px; border: 1px solid var(--linha); background: rgba(255, 255, 255, .05); font-size: 22px; line-height: 1; padding: 0 0 3px; flex: none; }
-  #bVoltarModo:hover { background: var(--painel2); }
+  #bVoltarModo, .voltar { width: 36px; height: 36px; border-radius: 11px; border: 1px solid var(--linha); background: rgba(255, 255, 255, .05); font-size: 22px; line-height: 1; padding: 0 0 3px; flex: none; }
+  #bVoltarModo:hover, .voltar:hover { background: var(--painel2); }
   .abas { margin-bottom: 12px; }
   .status { font-size: 13px; color: #ffd7a8; margin: 0 0 10px; }
   .status:empty { display: none; }
@@ -152,6 +152,37 @@
     .cartoes button { padding: 10px 8px; }
     .cartoes b { font-size: 13.5px; }
   }
+  /* Jogo: Clássico | Variantes */
+  .cartoes.dois { grid-template-columns: 1fr 1.3fr; }
+  .tem-seta { position: relative; }
+  .cartoes .tem-seta { padding-right: 30px; }
+  .cartoes .tem-seta::after { content: '›'; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 24px; color: var(--txt2); }
+  .seg .tem-seta::after { content: ' ›'; }
+  .var-caixa { width: min(480px, 100%) !important; }
+  .variantes { grid-template-columns: 1fr; }
+  .variantes button.on { border-color: var(--a); background: rgba(255, 162, 58, .12); }
+  .variantes small.sub-var { color: #ffd7a8; }
+  /* adversários: bots com rosto */
+  .bots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .bots button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 10px 6px 8px; border-radius: 14px; border: 1px solid var(--linha); background: rgba(255, 255, 255, .05); color: var(--txt); transition: background .2s, border-color .2s, transform .15s; }
+  .bots button:hover { background: rgba(120, 140, 255, .14); }
+  .bots button:active { transform: scale(.97); }
+  .bots button.on { border-color: var(--a); background: rgba(255, 162, 58, .12); }
+  .bots .av { width: 54px; height: 54px; border-radius: 50%; overflow: hidden; border: 2px solid rgba(255, 255, 255, .14); margin-bottom: 3px; transition: border-color .25s, box-shadow .25s; }
+  .bots button.on .av { border-color: var(--a); box-shadow: 0 0 14px rgba(255, 162, 58, .45); }
+  .bots b { font-size: 13.5px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bots small { font-size: 11px; color: var(--txt2); }
+  .rosto { display: block; width: 100%; height: 100%; }
+  .estrelas { display: inline-flex; align-items: center; gap: 1px; font-size: 12px; line-height: 1; color: #ffc23a; letter-spacing: 1px; white-space: nowrap; }
+  .estrelas i { font-style: normal; color: rgba(255, 255, 255, .16); }
+  .estrelas .fogo { width: 13px; height: 13px; margin-right: 2px; }
+  #dicaNivel { min-height: 36px; }
+  #dicaNivel.troca { animation: surgir .3s ease; }
+  @media (max-width: 480px) { .bots { gap: 6px; } .bots button { padding: 8px 3px 6px; } .bots .av { width: 44px; height: 44px; } .bots b { font-size: 12.5px; } .estrelas { font-size: 11px; } }
+  .rosto-mini { display: block; width: 24px; height: 24px; border-radius: 50%; overflow: hidden; flex: none; border: 1.5px solid var(--c, var(--linha)); }
+  .vaga .rosto-mini { width: 34px; height: 34px; }
+  .addbot button.bot-op { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 3px; }
+  .addbot .bot-op .rosto-mini { width: 22px; height: 22px; border: 1px solid var(--linha); }
   /* relógio */
   #vezTempo { font-variant-numeric: tabular-nums; padding-left: 10px; border-left: 1px solid var(--linha); transition: color .3s; }
   #vezTempo:empty { display: none; }
@@ -481,7 +512,7 @@
     .tr-valores { grid-template-columns: 1fr; }
   }
 </style>
-<script src="i18n.js?v=60"></script>
+<script src="i18n.js?v=61"></script>
 </head>
 <body data-vez="0">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -529,7 +560,7 @@
       <div class="nick" id="gApelido"><label for="onApelido">Seu nick</label><input id="onApelido" maxlength="16" placeholder="Como vão te chamar na vez" aria-label="Seu nick"><button id="bContaMenu" class="oculto-b">Entrar com Google</button></div>
       <div class="modos" id="segModo">
         <button data-v="treino" class="treino-card"><svg viewBox="0 0 32 32"><path d="M4 11l12-6 12 6-12 6z"/><path d="M9 14v7c0 2 3 4 7 4s7-2 7-4v-7M28 11v8"/></svg><span><b>Aprender a jogar</b><small>Treino passo a passo: regras, movimentos e estratégia, com tarefas no tabuleiro</small></span></button>
-        <button data-v="cpu"><svg viewBox="0 0 32 32"><rect x="6" y="9" width="20" height="15" rx="4"/><circle cx="12.5" cy="16.5" r="2"/><circle cx="19.5" cy="16.5" r="2"/><path d="M16 9V5M13 28h6"/></svg><b>Contra o computador</b><small>Você contra a IA, em 3 níveis</small></button>
+        <button data-v="cpu"><svg viewBox="0 0 32 32"><rect x="6" y="9" width="20" height="15" rx="4"/><circle cx="12.5" cy="16.5" r="2"/><circle cx="19.5" cy="16.5" r="2"/><path d="M16 9V5M13 28h6"/></svg><b>Contra o computador</b><small>Seis adversários, do Pedrinho ao Mestre Akira</small></button>
         <button data-v="2p"><svg viewBox="0 0 32 32"><circle cx="11" cy="11" r="4"/><circle cx="22" cy="11" r="4"/><path d="M4 26c0-4 3-7 7-7s7 3 7 7M15 26c0-4 3-7 7-7s7 3 7 7"/></svg><b>Na mesma tela</b><small>Passem o aparelho a cada vez</small></button>
         <button data-v="online"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M5 16h22M16 5c-4 4-4 18 0 22M16 5c4 4 4 18 0 22"/></svg><b>Online</b><small>Partida rápida ou salas com amigos e bots</small></button>
         <button data-v="demo"><svg viewBox="0 0 32 32"><path d="M3 16s5-9 13-9 13 9 13 9-5 9-13 9S3 16 3 16z"/><circle cx="16" cy="16" r="4"/></svg><b>Assistir</b><small>O computador joga sozinho</small></button>
@@ -558,7 +589,7 @@
       </div>
       <div id="gCriar">
         <div class="grupo" id="gJogo"><label>Jogo</label>
-          <div class="cartoes" id="segJogo"><button data-v="duelo" class="on"><b>Duelo</b><small>1 contra 1</small></button><button data-v="duplas"><b>Duplas</b><small>2 contra 2</small></button><button data-v="todos"><b>Todos contra Todos</b><small>Cada um por si</small></button></div>
+          <div class="cartoes dois" id="segJogo"><button data-v="duelo" class="on"><b>Clássico</b><small>1 contra 1</small></button><button data-v="var" class="tem-seta"><b>Variantes</b><small>Duplas, Todos contra Todos</small></button></div>
           <p class="dica" id="dicaJogo"></p></div>
         <div class="grupo oculto-b" id="gLados"><label>Jogadores</label>
           <div class="seg" id="segLados"><button data-v="3">3</button><button data-v="4" class="on">4</button></div></div>
@@ -569,7 +600,8 @@
           <div class="seg" id="segTempo"><button data-v="0" class="on">Sem limite</button><button data-v="3">3 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
           <p class="dica">Como no xadrez: o seu relógio só corre na sua vez. Se zerar, você perde.</p></div>
         <div class="grupo" id="gNivel"><label>Dificuldade</label>
-          <div class="seg" id="segNivel"><button data-v="iniciante">Iniciante</button><button data-v="facil">Fácil</button><button data-v="normal" class="on">Normal</button><button data-v="dificil">Difícil</button><button data-v="impossivel">Impossível</button><button data-v="agressivo" title="Joga para cercar a sua Rainha o mais rápido possível">Agressivo</button></div></div>
+          <div class="bots" id="segNivel"></div>
+          <p class="dica" id="dicaNivel"></p></div>
         <div class="grupo" id="gLado"><label>Você joga com</label>
           <div class="seg" id="segLado"></div></div>
         <div class="grupo oculto-b" id="gSala"><label>Sala</label>
@@ -590,7 +622,7 @@
     <div class="resumo" id="salaInfo"></div>
     <div class="regras-sala oculto-b" id="salaRegras">
       <label class="mini">Regras (só você muda)</label>
-      <div class="seg" id="salaJogo"><button data-v="duelo">Duelo</button><button data-v="duplas">Duplas</button><button data-v="todos">Todos contra Todos</button></div>
+      <div class="seg" id="salaJogo"><button data-v="duelo">Clássico</button><button data-v="var" class="tem-seta">Variantes</button></div>
       <div class="seg" id="salaPecas"><button data-v="todas">Todas</button><button data-v="pers">Personalizar</button></div>
       <div class="seg" id="salaTempo"><button data-v="0">Sem limite</button><button data-v="3">3 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
     </div>
@@ -603,6 +635,14 @@
       <button class="primario" id="bIniciar" disabled>Iniciar partida</button>
       <button id="bSairSala">Sair da sala</button>
     </div>
+  </div>
+</div>
+
+<div class="modal oculto" id="mVariantes">
+  <div class="caixa vidro var-caixa">
+    <div class="topo-tela"><button class="voltar" id="bVarVoltar" aria-label="Voltar">‹</button><h2>Variantes</h2></div>
+    <p class="dica" style="margin:0 2px 12px">Modos da casa, com mais jogadores. Escolha um e ajuste o resto na tela anterior.</p>
+    <div class="modos variantes" id="listaVariantes"></div>
   </div>
 </div>
 
@@ -709,21 +749,21 @@
     <p id="fimConf"></p>
     <p id="fimPontos"></p>
     <div id="replayLink" class="oculto-b"><input id="rlTexto" readonly aria-label="Link do replay"><button id="rlCopiar">Copiar</button><button id="rlEnviar" class="oculto-b">Enviar</button></div>
-    <div class="linhaB"><button class="primario" id="bDeNovo">Jogar de novo</button><button id="bRevanche" class="oculto-b">Revanche</button><button id="bVerMesa">Ver a mesa</button><button id="bReplay" class="oculto-b" title="Copiar um link para assistir esta partida">Compartilhar replay</button><button id="bVoltarSala" class="oculto-b">Voltar à sala</button><button id="bFimMenu">Menu</button></div>
+    <div class="linhaB"><button class="primario" id="bDeNovo">Jogar de novo</button><button id="bRevanche" class="oculto-b">Revanche</button><button id="bVerMesa">Ver a mesa</button><button id="bReplay" class="oculto-b" title="Copiar um link para assistir esta partida">Compartilhar replay</button><button id="bVoltarSala" class="oculto-b" title="Todos voltam para a sala (mesmo link) para trocar de lugar, times, bots e regras">Trocar lados e regras</button><button id="bFimMenu">Menu</button></div>
   </div>
 </div>
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=60"></script>
+<script src="config.js?v=61"></script>
 <script>document.getElementById('bLingua').textContent = window.I18N && I18N.lang === 'en' ? 'PT' : 'EN';</script>
-<script src="lib/three.min.js?v=60"></script>
-<script src="desenhos.js?v=60"></script>
-<script src="fundos.js?v=60"></script>
-<script src="sons.js?v=60"></script>
-<script src="regras.js?v=60"></script>
-<script src="ia.js?v=60"></script>
-<script src="treino.js?v=60"></script>
-<script src="jogo.js?v=60"></script>
+<script src="lib/three.min.js?v=61"></script>
+<script src="desenhos.js?v=61"></script>
+<script src="fundos.js?v=61"></script>
+<script src="sons.js?v=61"></script>
+<script src="regras.js?v=61"></script>
+<script src="ia.js?v=61"></script>
+<script src="treino.js?v=61"></script>
+<script src="jogo.js?v=61"></script>
 </body>
 </html>
