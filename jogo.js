@@ -2174,11 +2174,34 @@
   }
   $('#bConta').addEventListener('click', abrirConta);
   $('#bContaMenu').addEventListener('click', abrirConta);
+  // app Android (Capacitor): popup não funciona no WebView, entra pelo login nativo do Google
+  const APP_NATIVO = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+  let loginNativoPronto = null;
+  async function entrarGoogleNativo() {
+    const SL = Capacitor.Plugins && Capacitor.Plugins.SocialLogin;
+    const id = window.HEXASTRA_APP && HEXASTRA_APP.webClientId;
+    if (!SL || !id || id.indexOf('COLE_AQUI') === 0) { avisar('Login com Google ainda não está disponível no app.'); return; }
+    if (!loginNativoPronto) loginNativoPronto = SL.initialize({ google: { webClientId: id, skipAuthOnlyAuthorizationAfterSignIn: true } }).catch(err => { loginNativoPronto = null; throw err; });
+    await loginNativoPronto;
+    let r;
+    try { r = await SL.login({ provider: 'google', options: {} }); }
+    catch (err) { if (!/cancel/i.test(String(err && (err.message || err)))) avisar('Não deu para entrar: ' + (err.message || err)); return; }
+    const tok = r && r.result && r.result.idToken;
+    if (!tok) { avisar('Não deu para entrar: sem token do Google.'); return; }
+    await firebase.auth().signInWithCredential(firebase.auth.GoogleAuthProvider.credential(tok));
+  }
   $('#ctGoogle').addEventListener('click', async () => {
-    try { await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
+    try {
+      if (APP_NATIVO) await entrarGoogleNativo();
+      else await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());
+    }
     catch (err) { if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') avisar('Não deu para entrar: ' + (err.code || err.message)); }
   });
-  $('#ctSair').addEventListener('click', () => { firebase.auth().signOut(); fechar('#mConta'); });
+  $('#ctSair').addEventListener('click', () => {
+    firebase.auth().signOut();
+    if (APP_NATIVO && loginNativoPronto) Capacitor.Plugins.SocialLogin.logout({ provider: 'google' }).catch(() => {});
+    fechar('#mConta');
+  });
   $('#ctFechar').addEventListener('click', () => fechar('#mConta'));
   $('#ctNome').addEventListener('change', () => {
     const n = limparNome($('#ctNome').value);
