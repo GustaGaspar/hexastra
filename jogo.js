@@ -402,7 +402,7 @@
         frente: '<path d="M19.5 27c0-7 5-12 12.5-12s12.5 5 12.5 12c-2-3-6-5-12.5-5S21.5 24 19.5 27z" fill="#3a2a24" opacity=".55"/><path d="M27 20l1-11 3 6 2-9 2 9 3-6 1 11q-6-2-12 0z" fill="#ff4d2e"/><path d="M31.4 15l1.6-6 1 6z" fill="#ffb347"/>' }) }
   };
   const NIVEL_ORDEM = ['iniciante', 'facil', 'normal', 'dificil', 'impossivel', 'agressivo'];
-  const NOME_NIVEL = { iniciante: 'Iniciante', agressivo: 'Agressivo', facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', impossivel: 'Impossível' };
+  const NOME_NIVEL = { iniciante: 'Iniciante', agressivo: 'Agressivo', facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', impossivel: 'Muito difícil' };
   const NOME_JOGO = { duelo: 'Clássico', duplas: 'Duplas', todos: 'Todos contra Todos' };
   const FOGO = '<svg class="fogo" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1c1 3 4 4.5 4 8.5A4 4 0 0 1 4 9.5C4 7 5.5 6 6 4c1 1.2 1.3 2.3 1.2 3.3C8.5 6 8.6 3.5 8 1z" fill="#ff5a2a"/><path d="M8 8c.6 1.2 2 1.8 2 3.3a2 2 0 0 1-4 0c0-1 .6-1.6 1-2.3.4.5.6 1 .5 1.6C8 10 8.3 9 8 8z" fill="#ffd23a"/></svg>';
   const estrelas = nivel => { const b = BOTS[nivel] || BOTS.normal; return '<span class="estrelas">' + (b.fogo ? FOGO : '') + '★'.repeat(b.estrelas) + '<i>' + '★'.repeat(5 - b.estrelas) + '</i></span>'; };
@@ -1117,6 +1117,11 @@
   // ---------- interface ----------
   const icone = (t, c) => `<img class="ic" src="${iconeURL(t, c)}" alt="">`;
   const recolhidas = new Set((() => { try { return JSON.parse(localStorage.getItem('hexastra.recolhidas')) || []; } catch (err) { return []; } })());
+  // lugar na tela: a minha reserva é sempre a 0 (esquerda no PC, embaixo no celular)
+  function lugarMao(c) {
+    const eu = (cfg.modo === 'cpu' || online()) && cfg.lado >= 0 ? (duplas() ? cfg.lado % 2 : cfg.lado) : 0;
+    return (c - eu + estado.n) % estado.n;
+  }
   function montarMaos() {
     const caixa = $('#maos');
     caixa.innerHTML = '';
@@ -1125,9 +1130,10 @@
     caixa.style.setProperty('--tipos', R.conjunto(estado.pecas).length);
     for (let c = 0; c < estado.n; c++) {
       const el = document.createElement('aside');
-      el.className = 'mao vidro'; el.id = 'mao' + c;
+      const lugar = lugarMao(c);
+      el.className = 'mao vidro l' + lugar; el.id = 'mao' + c;
       el.style.setProperty('--c', JOG[c].css);
-      el.classList.toggle('recolhida', recolhidas.has(c));
+      el.classList.toggle('recolhida', recolhidas.has(lugar));
       const bot = botDaMao(c);
       el.innerHTML = `<button class="cab" title="Mostrar ou esconder as peças"><i></i>${bot ? '<span class="rosto-mini">' + rostoBot(bot) + '</span>' : ''}<span>${nomeLado(c)}</span><img class="sel-ic" alt=""><span class="info-b" role="button" aria-label="Ver o que a peça faz">i</span><span class="rel"></span><small></small><b class="seta">▾</b></button><div class="info"><img class="ic" alt=""><div><b></b><p></p></div></div><div class="lista">` +
         R.conjunto(estado.pecas).map(t => `<button class="astro" data-t="${t}" title="${INFO[t].nome}">${icone(t, c)}<span class="nome">${INFO[t].nome}</span><span class="qtd"></span></button>`).join('') + '</div>';
@@ -1145,8 +1151,8 @@
       el.querySelector('.info-b').addEventListener('click', ev => { ev.stopPropagation(); infoAberta = !infoAberta; som('sel'); atualizarCartao(); });
       // tocar no nome esconde/mostra a reserva (libera a tela no celular)
       el.querySelector('.cab').addEventListener('click', () => {
-        if (recolhidas.has(c)) recolhidas.delete(c); else recolhidas.add(c);
-        el.classList.toggle('recolhida', recolhidas.has(c));
+        if (recolhidas.has(lugar)) recolhidas.delete(lugar); else recolhidas.add(lugar);
+        el.classList.toggle('recolhida', recolhidas.has(lugar));
         try { localStorage.setItem('hexastra.recolhidas', JSON.stringify([...recolhidas])); } catch (err) { /* sem armazenamento */ }
       });
       caixa.appendChild(el);
@@ -1158,7 +1164,7 @@
     if (!jogoAtivo || !celular()) return;
     for (let c = 0; c < estado.n; c++) {
       const el = $('#mao' + c);
-      if (el && !el.classList.contains('recolhida')) { recolhidas.add(c); el.classList.add('recolhida'); }
+      if (el && !el.classList.contains('recolhida')) { recolhidas.add(lugarMao(c)); el.classList.add('recolhida'); }
     }
   }
   function iconesEscolha() {
@@ -1211,7 +1217,7 @@
   function atualizarHUD() {
     document.body.classList.toggle('em-jogo', jogoAtivo);
     $('#emotes').classList.toggle('oculto-b', !(online() && jogoAtivo && !ON.espectador));
-    $('#chat').classList.toggle('ver', !!(online() && jogoAtivo && CHAT && CHAT.q));
+    $('#chat').classList.toggle('ver', !!(online() && jogoAtivo && CHAT && CHAT.on));
     const v = estado.vez, fim = estado.fim !== null, humano = podeJogar();
     document.body.dataset.vez = fim && estado.fim >= 0 ? estado.fim : v;
     let nome = 'Hexastra', dica = '';
@@ -1250,7 +1256,6 @@
     $('#bDesfazer').disabled = !humano || !historico.length || online();
     $('#bDesfazer').classList.toggle('oculto-b', online() || treino());
     iconesEscolha();
-    $('#bAnalise').classList.toggle('oculto-b', !(jogoAtivo && (cfg.modo === 'cpu' || cfg.modo === '2p') && estado.n === 2));
     $('#confirmar').classList.toggle('escondido', !pendente);
     atualizarCartao();
   }
@@ -1465,10 +1470,8 @@
     const id = partida;
     historico.push(foto());
     jogadaPendente = estado.jogada;
-    const antes = historico[historico.length - 1].estado;
     await executar(a);
     if (id !== partida) return;
-    analisarLance(antes, a);
     if (treino()) { window.Treino.jogou(a); return; }
     // online: a jogada só vai para o outro jogador depois de confirmar
     if (online()) { pendente = a; ocupado = true; contarConfirmacao(); atualizarHUD(); return; }
@@ -1492,128 +1495,6 @@
     }
     // sem Worker (navegador antigo ou erro): pensa aqui mesmo
     return IA.escolher(e, nivel, vistas);
-  }
-
-  // ---------- análise de cada lance (só offline: contra o computador e na mesma tela) ----------
-  let analista = null, pedidoAn = 0, analiseLigada = true, notas = [];
-  const respostasAn = new Map();
-  try { analiseLigada = localStorage.getItem('hexastra.analise') !== '0'; } catch (err) { /* sem armazenamento */ }
-  try {
-    const v = (document.querySelector('script[src^="jogo.js"]').getAttribute('src').split('?')[1] || '');
-    analista = new Worker('ia-worker.js' + (v ? '?' + v : ''));
-    analista.onmessage = ev => { const f = respostasAn.get(ev.data.id); if (f) { respostasAn.delete(ev.data.id); f(ev.data.acao); } };
-    analista.onerror = () => { analista = null; respostasAn.forEach(f => f(null)); respostasAn.clear(); };
-  } catch (err) { analista = null; }
-  const analisa = () => analiseLigada && !!analista && (cfg.modo === 'cpu' || cfg.modo === '2p') && estado.n === 2;
-  const CLASSES = {
-    brilhante: { s: '!!', nome: 'Brilhante', cor: '#1fc7a6' },
-    otima: { s: '!', nome: 'Ótima', cor: '#5b9cf0' },
-    melhor: { s: '★', nome: 'Melhor jogada', cor: '#7fc246' },
-    excelente: { s: '✓', nome: 'Excelente', cor: '#9cc95a' },
-    boa: { s: '✓', nome: 'Boa', cor: '#a3b98f' },
-    unica: { s: '→', nome: 'Jogada forçada', cor: '#a3b98f' },
-    imprecisao: { s: '?!', nome: 'Imprecisão', cor: '#f4c142' },
-    erro: { s: '?', nome: 'Erro', cor: '#ee8f2c' },
-    capivarada: { s: '??', nome: 'Capivarada', cor: '#e2443e' }
-  };
-  const elLance = document.createElement('div'), elSelo = document.createElement('div');
-  elLance.id = 'lance'; elLance.className = 'vidro';
-  elSelo.id = 'selo';
-  document.body.append(elLance, elSelo);
-  let selo = null, relogioLance = 0;
-
-  // em palavras: qual era a melhor jogada
-  function descrever(e, a) {
-    if (!a) return '';
-    const eu = e.vez, t = a.tipo === 'por' ? a.t : (R.topo(e, a.de) || {}).t;
-    if (!t) return '';
-    const perto = c => e.sois[c].some(s => R.VIZ.some(d => s + d === a.para));
-    let txt = a.tipo === 'por' ? 'colocar {um:' + t + '} {' + t + '}' : 'mover {o:' + t + '} {' + t + '}';
-    if (e.sois[1 - eu].some(s => s === a.para)) txt += ' para cima d{o:S} {S} rival';
-    else if (perto(1 - eu)) txt += ' encostando n{o:S} {S} rival';
-    return preencher(txt);
-  }
-  function porque(r, e) {
-    const m = r.motivo, bom = ['brilhante', 'otima', 'melhor', 'excelente', 'boa', 'unica'].includes(r.classe);
-    if (m.ganha) return 'Vitória garantida: o rival não escapa mais!';
-    if (m.semSaida) return 'Não tinha mais saída: qualquer jogada perdia.';
-    if (r.classe === 'unica') return 'Era a única jogada possível.';
-    if (bom) {
-      if (r.classe === 'brilhante') return 'A única jogada que segura a partida, e difícil de ver!';
-      if (r.classe === 'otima') return 'A única jogada boa aqui. As outras eram bem piores.';
-      if (m.deleDepois > m.deleAntes) return preencher('{O:S} {S} rival agora tem ' + m.deleDepois + ' vizinhos.');
-      if (m.travouDele) return 'Travou ' + (m.travouDele > 1 ? m.travouDele + ' peças' : 'uma peça') + ' do rival.';
-      if (m.meuDepois < m.meuAntes) return preencher('Deu espaço para {o:S} {seu:S} {S}.');
-      return r.classe === 'melhor' ? 'A mesma jogada que o computador faria.' : 'Quase a melhor.';
-    }
-    if (m.vitoriaJa) return preencher('Dava para cercar {o:S} {S} rival agora mesmo!');
-    if (m.ganhava) return 'Você tinha vitória garantida e deixou escapar.';
-    if (m.perdido) return m.perdeJa ? preencher('O rival cerca {o:S} {seu:S} {S} na próxima jogada!') : 'Agora o rival tem vitória garantida.';
-    if (m.meuDepois > m.meuAntes && m.meuDepois > m.meuIdeal) return preencher('{O:S} {seu:S} {S} ficou com ' + m.meuDepois + ' vizinhos. Perigo!');
-    if (m.pecaPresa) return 'Essa jogada deixou uma peça sua travada.';
-    if (m.travouMeu) return 'Você travou ' + (m.travouMeu > 1 ? m.travouMeu + ' peças suas.' : 'uma peça sua.');
-    if (m.soltouDele) return 'Soltou uma peça rival que estava travada.';
-    if (m.deleIdeal > m.deleDepois) return preencher('A melhor jogada encostava mais uma peça n{o:S} {S} rival.');
-    if (m.idealTrava > m.travouDele) return 'A melhor jogada travava uma peça do rival.';
-    if (m.meuIdeal < m.meuDepois) return preencher('A melhor jogada dava mais espaço para {o:S} {seu:S} {S}.');
-    return 'Havia uma jogada mais forte.';
-  }
-  function mostrarLance(r, e, k, nivel, nome) {
-    const c = CLASSES[r.classe];
-    const melhor = !r.ehMelhor && r.classe !== 'unica' && !r.motivo.semSaida ? descrever(e, r.melhor) : '';
-    elLance.style.setProperty('--cl', c.cor);
-    elLance.innerHTML = '<span class="ln-s"></span><div><b></b><p class="ln-p"></p>' + (melhor ? '<p class="ln-m"></p>' : '') + '</div>';
-    elLance.querySelector('.ln-s').textContent = c.s;
-    elLance.querySelector('b').textContent = (nome ? nome + ': ' : '') + c.nome;
-    elLance.querySelector('.ln-p').textContent = porque(r, e);
-    if (melhor) elLance.querySelector('.ln-m').textContent = 'Melhor era ' + melhor + '.';
-    elLance.classList.add('ver');
-    clearTimeout(relogioLance);
-    relogioLance = setTimeout(() => elLance.classList.remove('ver'), r.ehMelhor ? 4500 : 7000);
-    elSelo.textContent = c.s;
-    elSelo.style.setProperty('--cl', c.cor);
-    selo = { k, nivel, t: 0 };
-    som(r.classe === 'capivarada' || r.classe === 'erro' ? 'erro' : 'sel');
-  }
-  function esconderLance() { clearTimeout(relogioLance); elLance.classList.remove('ver'); selo = null; elSelo.style.opacity = 0; }
-  // o selo fica em cima da peça jogada, aparece e some devagar
-  const vSelo = new T.Vector3();
-  function atualizarSelo(dt) {
-    if (!selo) return;
-    selo.t += dt;
-    const op = Math.min(1, selo.t / 0.3, Math.max(0, (4 - selo.t) / 0.5));
-    elSelo.style.opacity = op;
-    elSelo.style.transform = 'translate(-50%, -100%) scale(' + (0.6 + 0.4 * Math.min(1, selo.t / 0.3)) + ')';
-    if (selo.t > 4) { selo = null; elSelo.style.opacity = 0; return; }
-    vSelo.copy(pos(selo.k, selo.nivel)); vSelo.y += 0.75;
-    vSelo.project(cam);
-    const r = canvas.getBoundingClientRect();
-    elSelo.style.left = (r.left + (vSelo.x + 1) / 2 * r.width) + 'px';
-    elSelo.style.top = (r.top + (1 - vSelo.y) / 2 * r.height) + 'px';
-  }
-  async function analisarLance(antes, a) {
-    if (!analisa()) return;
-    const id = partida, n = historico.length, eu = antes.vez, nivel = Math.max(0, alturaEm(a.para) - 1);
-    const nome = cfg.modo === '2p' ? nomeLado(eu) : '';
-    const pedido = ++pedidoAn;
-    const r = await new Promise(res => { respostasAn.set(pedido, res); analista.postMessage({ id: pedido, estado: R.clonar(antes), analisar: a, tempo: 1200 }); });
-    // partida nova ou jogada desfeita: a análise não vale mais
-    if (!r || id !== partida || historico.length < n || !CLASSES[r.classe]) return;
-    notas.push({ n, lado: eu, perda: r.perda, classe: r.classe });
-    if (estado.fim === null) mostrarLance(r, antes, a.para, nivel, nome);
-  }
-  // precisão no fim (parecida com a do xadrez)
-  function resumoAnalise() {
-    if (!notas.length) return '';
-    const lados = cfg.modo === 'cpu' ? [duplas() ? cfg.lado % 2 : cfg.lado] : [0, 1];
-    return lados.map(l => {
-      const ns = notas.filter(x => x.lado === l);
-      if (!ns.length) return '';
-      const p = ns.reduce((s, x) => s + Math.max(0, Math.min(100, 103.17 * Math.exp(-4.354 * x.perda) - 3.17)), 0) / ns.length;
-      const conta = c => ns.filter(x => x.classe === c).length;
-      const extra = ['brilhante', 'erro', 'capivarada'].map(c => { const q = conta(c); return q ? q + ' ' + CLASSES[c].nome.toLowerCase() + (q > 1 ? 's' : '') : ''; }).filter(Boolean).join(', ');
-      return (cfg.modo === 'cpu' ? 'Sua precisão' : 'Precisão do ' + JOG[l].nome) + ': ' + Math.round(p) + '%' + (extra ? ' (' + extra + ')' : '');
-    }).filter(Boolean).join('\n');
   }
 
   async function proximoTurno() {
@@ -1712,7 +1593,7 @@
     if (cfg.passando) return;
     n = limitar(n, 0, cfg.tokens.length);
     partida++;
-    fechar('#mFim'); limparSelecao(); esconderLance();
+    fechar('#mFim'); limparSelecao();
     estado = R.novoEstado(cfg.jogo, cfg.lados, cfg.pecas);
     vistas = new Map(); passes = 0; motivoEmpate = ''; perdeuTempo = null; focoFim = false;
     let i = 0;
@@ -1764,7 +1645,6 @@
     limparSelecao();
     const f = historico.pop();
     estado = f.estado; vistas = f.vistas; passes = f.passes; registro.length = f.nreg;
-    notas = notas.filter(x => x.n <= historico.length); esconderLance();
     sincronizar();
     proximoTurno();
   }
@@ -1826,7 +1706,6 @@
     $('#fimTexto').textContent = texto;
     $('#bReplay').classList.toggle('oculto-b', !linkReplay());
     $('#replayLink').classList.add('oculto-b');
-    $('#fimAnalise').textContent = analisa() ? resumoAnalise() : '';
     $('#fimConf').textContent = ''; $('#fimPontos').textContent = ''; $('#fimPontos').className = '';
     $('#bDeNovo').textContent = online() && cfg.rapida ? 'Procurar outro' : online() ? 'Jogar de novo (trocar cores)' : 'Jogar de novo';
     $('#bDeNovo').title = online() && !cfg.rapida ? 'Mesma sala e mesmas regras; as cores se revezam' : '';
@@ -1861,7 +1740,7 @@
     montarMaos();
     zerarRelogios();
     relBase = hora || agoraServidor(); tempoAvisado = -1;
-    historico = []; vistas = new Map(); passes = 0; motivoEmpate = ''; notas = []; esconderLance(); registro = [];
+    historico = []; vistas = new Map(); passes = 0; motivoEmpate = ''; registro = [];
     zerarConferencia(); zerarRevanche();
     if (cfg.modo === 'replay') { cfg.rp = 0; cfg.tocando = true; cfg.passando = false; }
     barraReplay();
@@ -2108,13 +1987,6 @@
   }
   $('#segFundo').innerHTML = Fundos.TEMAS.map(f => `<button data-v="${f.id}" class="${f.id === FUNDO.atual ? 'on' : ''}">${f.nome}</button>`).join('');
   $('#segFundo').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { som('sel'); trocarFundo(b.dataset.v); } });
-  const rotuloAnalise = () => { $('#bAnalise').textContent = 'Análise: ' + (analiseLigada ? 'sim' : 'não'); };
-  rotuloAnalise();
-  $('#bAnalise').addEventListener('click', () => {
-    analiseLigada = !analiseLigada; som('sel'); rotuloAnalise();
-    if (!analiseLigada) esconderLance();
-    try { localStorage.setItem('hexastra.analise', analiseLigada ? '1' : '0'); } catch (err) { /* sem armazenamento */ }
-  });
   $('#bFundo').addEventListener('click', () => {
     const l = Fundos.TEMAS, i = l.findIndex(f => f.id === FUNDO.atual);
     som('sel'); trocarFundo(l[(i + 1) % l.length].id);
@@ -2658,18 +2530,16 @@
     setTimeout(() => { b.classList.remove('ver'); setTimeout(() => b.remove(), 400); }, 2800);
   }
 
-  // ----- chat de texto na partida online: partidas/CANAL/chat (espectador só lê) -----
-  var CHAT = { q: null, fn: null, canal: '', desde: 0, ultimo: 0, novas: 0, aberto: !celular() };
+  // ----- chat de texto na partida online: vai pelo mesmo canal das jogadas (espectador só lê) -----
+  var CHAT = { on: false, canal: '', ultimo: 0, novas: 0, aberto: !celular() };
   try { const v = localStorage.getItem('hexastra.chatAberto'); if (v !== null && !celular()) CHAT.aberto = v === '1'; } catch (err) { /* sem armazenamento */ }
   function ligarChat() {
     if (!online() || !ON.ref) { desligarChat(); return; }
-    if (CHAT.q && CHAT.canal === ON.canal) return;
+    if (CHAT.on && CHAT.canal === ON.canal) return;
     desligarChat();
-    $('#chatLista').textContent = '';
-    CHAT.canal = ON.canal; CHAT.desde = agoraServidor();
-    CHAT.q = ON.ref.child('chat').limitToLast(50);
-    CHAT.fn = s => mostrarChat(s.val());
-    CHAT.q.on('child_added', CHAT.fn);
+    // mesma sala (voltou do lobby): a conversa continua
+    if (CHAT.canal !== ON.canal) $('#chatLista').textContent = '';
+    CHAT.on = true; CHAT.canal = ON.canal;
     const inp = $('#chatTexto');
     inp.disabled = !!ON.espectador;
     inp.placeholder = ON.espectador ? 'Só os jogadores escrevem aqui' : 'Escreva e aperte Enter';
@@ -2677,8 +2547,7 @@
   }
   function desligarChat() {
     if (!CHAT) return;
-    if (CHAT.q) CHAT.q.off('child_added', CHAT.fn);
-    CHAT.q = null; CHAT.canal = ''; CHAT.novas = 0;
+    CHAT.on = false; CHAT.novas = 0;
     marcarNovas();
     $('#chat').classList.remove('ver');
   }
@@ -2693,7 +2562,12 @@
     if (sim) { CHAT.novas = 0; marcarNovas(); const l = $('#chatLista'); l.scrollTop = l.scrollHeight; }
     try { if (!celular()) localStorage.setItem('hexastra.chatAberto', sim ? '1' : '0'); } catch (err) { /* sem armazenamento */ }
   }
-  function mostrarChat(v) {
+  // voltou para a partida ou começou a assistir: mostra a conversa que já estava no canal
+  function refazerChat(msgs) {
+    $('#chatLista').textContent = '';
+    msgs.filter(m => m.t === 'chat').slice(-50).forEach(m => mostrarChat(m, true));
+  }
+  function mostrarChat(v, antiga) {
     if (!v || typeof v.x !== 'string' || !v.x.trim()) return;
     const eu = v.de === ON.id, s = typeof v.s === 'number' ? v.s : -1;
     const cor = s >= 0 ? JOG[duplas() ? s % 2 : s] : null;
@@ -2711,16 +2585,18 @@
     lista.appendChild(el);
     while (lista.children.length > 50) lista.firstChild.remove();
     if (noFim || eu) lista.scrollTop = lista.scrollHeight;
-    if (!eu && !CHAT.aberto && typeof v.t === 'number' && v.t >= CHAT.desde) { CHAT.novas++; marcarNovas(); }
+    if (!eu && !CHAT.aberto && !antiga) { CHAT.novas++; marcarNovas(); }
   }
   function mandarChat() {
     const inp = $('#chatTexto'), x = inp.value.replace(/\s+/g, ' ').trim().slice(0, 200);
-    if (!x || !CHAT.q || !ON.ref || ON.espectador) return;
+    if (!x || !CHAT.on || !ON.ref || ON.espectador) return;
     if (Date.now() - CHAT.ultimo < 1000) { avisar('Calma! Espere um pouco para mandar outra mensagem.'); return; }
     CHAT.ultimo = Date.now();
     inp.value = '';
-    ON.ref.child('chat').push({ de: ON.id, s: ON.lado, n: String(nomeAssento(ON.lado) || '').slice(0, 24), x, t: firebase.database.ServerValue.TIMESTAMP })
-      .catch(() => avisar('Não deu para mandar a mensagem.'));
+    const msg = { t: 'chat', s: ON.lado, n: String(nomeAssento(ON.lado) || '').slice(0, 24), x };
+    enviar(msg, () => avisar('Não deu para mandar a mensagem.'));
+    // a minha própria mensagem não volta pelo canal: mostra já
+    mostrarChat(Object.assign({ de: ON.id }, msg));
   }
   $('#bChat').addEventListener('click', () => { som('sel'); abrirChat(!CHAT.aberto); });
   // teclas do chat não chegam nos atalhos do jogo
@@ -2802,6 +2678,7 @@
     ON.hostId = inicio.de; ON.tempo = inicio.tempo || 0;
     cfg = { jogo: inicio.jogo || 'duelo', lados: inicio.lados || 2, modo: 'online', nivel: 'normal', lado: -1, pecas: inicio.pecas || 'todas', tempo: inicio.tempo || 0 };
     iniciar(acoes, horaChave(msgs[ini].chave));
+    refazerChat(msgs);
     ouvirMsgs(ultima);
     avisar('Você está assistindo. Os jogadores não veem você.');
   }
@@ -2954,10 +2831,10 @@
   // ouvintes que só valem durante a partida (saem quando todos voltam para a sala)
   function vigiar(ref, ev, fn) { ouvir(ref, ev, fn); ON.vigias.push([ref, ev, fn]); }
   // toda mensagem leva quem mandou (de), para cada um ignorar as próprias
-  function enviar(msg) {
+  function enviar(msg, falhou) {
     if (!ON.ref || ON.espectador) return null;
     const r = ON.ref.child('msgs').push({ d: ON.lado, m: JSON.stringify(Object.assign({ de: ON.id }, msg)) });
-    r.catch(() => {});
+    r.catch(() => { if (falhou) falhou(); });
     return r.key;
   }
   function sairOnline() {
@@ -3423,6 +3300,7 @@
       if (ON.espectador) { sairOnline(); abrir('#mInicio'); statusOnline('A partida acabou e os jogadores voltaram para a sala.'); }
       else entrarLobby();
     }
+    else if (msg.t === 'chat') mostrarChat(msg);
     else if (msg.t === 'emote') { if (!semEmotes && typeof msg.s === 'number') bolha(msg.s, msg.e); }
     else if (msg.t === 'revanche') { if (cfg.rapida && !ON.espectador) { if (!REV.ele && !REV.eu) avisar('O adversário quer revanche!'); REV.ele = true; botaoRevanche(); checarRevanche(); } }
     else if (msg.t === 'revancheVai') {
@@ -3617,6 +3495,7 @@
     // votos do fim que já estavam no canal (se o meu está lá, esta partida já foi contada)
     for (const m of msgs.slice(ini + 1)) if (m.t === 'fim' && typeof m.s === 'number') { CONF.votos[m.s] = { f: m.f, h: m.h }; if (m.de === ON.id) CONF.contado = true; }
     if (cfg.rapida) vigiarDuelo();
+    refazerChat(msgs);
     ouvirMsgs(ultima);
     ligarPresenca();
     if (ON.host) ligarHost();
@@ -3785,7 +3664,6 @@
     atualizarMarcadores(tempo, dt);
     atualizarPre(tempo, dt);
     atualizarDicas(tempo, dt);
-    atualizarSelo(dt);
     andarRelogio(agora);
     render.render(cena, cam);
   }

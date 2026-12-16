@@ -74,15 +74,15 @@
   #confirmar button:hover { background: var(--painel2); }
   #confirmar button:active { transform: scale(.97); }
   body:not(.em-jogo) #vez { opacity: 0; }
-  #mao0 { left: 14px; } #mao1 { right: 14px; }
+  #maos .l0 { left: 14px; } #maos .l1 { right: 14px; }
   body.multi .mao { width: 168px; padding: 10px; }
   body.multi .mao .lista { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
   body.multi .astro { flex-direction: column; gap: 2px; padding: 6px 2px; align-items: center; }
   body.multi .astro .nome { display: none; }
   body.multi .astro .qtd { padding: 0 6px; font-size: 11px; }
-  body.multi #mao0, body.multi #mao1 { top: calc(50% - 8px); transform: translateY(-100%); }
-  body.multi #mao2 { left: 14px; top: calc(50% + 8px); transform: none; }
-  body.multi #mao3 { right: 14px; top: calc(50% + 8px); transform: none; }
+  body.multi #maos .l0, body.multi #maos .l1 { top: calc(50% - 8px); transform: translateY(-100%); }
+  body.multi #maos .l2 { left: 14px; top: calc(50% + 8px); transform: none; }
+  body.multi #maos .l3 { right: 14px; top: calc(50% + 8px); transform: none; }
   body.em-jogo .mao.fora { opacity: .28; }
   body.em-jogo .mao.ativa { opacity: 1; border-color: color-mix(in srgb, var(--c) 60%, transparent); box-shadow: 0 10px 40px rgba(0, 0, 0, .35), 0 0 28px color-mix(in srgb, var(--c) 22%, transparent); }
   .mao .cab { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; padding: 2px 4px 4px; }
@@ -114,7 +114,7 @@
   .mao .info .ic { width: 28px; height: 28px; flex: none; }
   .mao .info b { font-size: 13px; color: var(--cc); } .mao .info p { margin: 2px 0 0; font-size: 12px; line-height: 1.4; color: var(--txt2); }
   .mao.recolhida .info { width: 260px; right: auto; }
-  body.multi #mao0 .info, body.multi #mao1 .info { top: auto; bottom: calc(100% + 8px); }
+  body.multi #maos .l0 .info, body.multi #maos .l1 .info { top: auto; bottom: calc(100% + 8px); }
   #cartao { display: none !important; }
   /* menu inicial em duas telas */
   .menu-caixa { width: min(520px, 100%) !important; }
@@ -391,14 +391,6 @@
   #mFim .caixa { text-align: center; width: min(440px, 100%); }
   #fimTitulo { font-size: 30px; font-weight: 600; margin: 0 0 8px; }
   #fimTexto { color: var(--txt2); margin: 0; font-size: 15px; line-height: 1.5; }
-  #fimAnalise { margin: 10px 0 0; font-size: 14px; color: var(--txt); white-space: pre-line; } #fimAnalise:empty { display: none; }
-  /* análise de cada lance */
-  #lance { position: fixed; left: 50%; top: 92px; transform: translate(-50%, -8px); z-index: 6; display: flex; gap: 12px; align-items: center; width: max-content; max-width: min(440px, calc(100vw - 24px)); padding: 10px 16px 10px 10px; border-radius: 16px; opacity: 0; pointer-events: none; transition: opacity .35s, transform .35s; border-left: 3px solid var(--cl); }
-  #lance.ver { opacity: 1; transform: translate(-50%, 0); }
-  #lance .ln-s { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--cl); color: #fff; font-weight: 800; font-size: 17px; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
-  #lance b { color: var(--cl); font-size: 15px; } #lance p { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--txt2); } #lance .ln-m { color: var(--txt); }
-  #selo { position: fixed; z-index: 5; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--cl); color: #fff; font-weight: 800; font-size: 15px; box-shadow: 0 3px 10px rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.85); pointer-events: none; opacity: 0; transform: translate(-50%, -100%) scale(.6); }
-  body.treino #lance, body.treino #selo { display: none; }
   /* replay */
   #barraReplay { position: fixed; left: 50%; top: 84px; transform: translate(-50%, -8px); z-index: 6; display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 14px; opacity: 0; pointer-events: none; transition: opacity .35s, transform .35s; }
   #barraReplay.ver { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
@@ -425,10 +417,10 @@
     /* celular: reservas grandes embaixo, em 2 linhas; toque no nome esconde */
     .mao { top: auto; transform: none; left: 8px !important; right: 8px !important; width: auto; flex-direction: column; align-items: stretch; padding: 8px; gap: 6px; border-radius: 16px; }
     .mao.recolhida { right: auto !important; padding: 4px; }
-    #mao0 { bottom: 8px; } #mao1 { bottom: auto; top: 118px; }
-    #mao0 .info, body.multi .mao .info { top: auto !important; bottom: calc(100% + 8px) !important; }
+    #maos .l0 { bottom: 8px; } #maos .l1 { bottom: auto; top: 118px; }
+    #maos .l0 .info, body.multi .mao .info { top: auto !important; bottom: calc(100% + 8px) !important; }
     .acoes { max-width: calc(100vw - 52px); overflow-x: auto; scrollbar-width: none; }
-    body.multi .mao, body.multi #mao0, body.multi #mao1, body.multi #mao2, body.multi #mao3 { top: auto; bottom: 8px; transform: none; width: auto; }
+    body.multi .mao, body.multi #maos .l0, body.multi #maos .l1, body.multi #maos .l2, body.multi #maos .l3 { top: auto; bottom: 8px; transform: none; width: auto; }
     body.multi .mao .lista { display: grid; }
     body.em-jogo.multi .mao:not(.ativa) { opacity: 0; pointer-events: none; }
     body.em-jogo .mao { opacity: .9; }
@@ -438,7 +430,7 @@
     .astro, body.multi .astro { flex-direction: column; gap: 3px; padding: 7px 2px; min-width: 0; min-height: 58px; justify-content: center; align-items: center; }
     .astro .nome { display: none; } .astro .qtd, body.multi .astro .qtd { padding: 1px 7px; font-size: 12px; } .astro .ic { font-size: 32px; }
     body.multi #cartao, #cartao { bottom: 150px; } body.multi #aviso, #aviso { bottom: 230px; }
-    body:has(#mao0.recolhida) #cartao { bottom: 64px; } body:has(#mao0.recolhida) #aviso { bottom: 150px; }
+    body:has(#maos .l0.recolhida) #cartao { bottom: 64px; } body:has(#maos .l0.recolhida) #aviso { bottom: 150px; }
     #cartao { width: calc(100vw - 16px); min-width: 0; padding: 9px 12px; }
     #cartao p { font-size: 12px; } #cartao .ic { font-size: 26px; }
     .modal .caixa { padding: 22px 18px; }
@@ -512,7 +504,7 @@
     .tr-valores { grid-template-columns: 1fr; }
   }
 </style>
-<script src="i18n.js?v=61"></script>
+<script src="i18n.js?v=62"></script>
 </head>
 <body data-vez="0">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -533,7 +525,6 @@
     <button id="bLingua" title="Idioma / Language" onclick="I18N.alternar()">EN</button>
     <button id="bSom">Som: com música</button>
     <button id="bConta" class="oculto-b" title="Sua conta">Entrar</button>
-    <button id="bAnalise" class="oculto-b" title="Mostrar se cada jogada foi boa ou ruim">Análise: sim</button>
     <button id="bFundo" title="Trocar o cenário">Cenário</button>
     <button id="bMenu">Novo jogo</button>
   </nav>
@@ -745,7 +736,6 @@
   <div class="caixa vidro">
     <div id="fimTitulo"></div>
     <p id="fimTexto"></p>
-    <p id="fimAnalise"></p>
     <p id="fimConf"></p>
     <p id="fimPontos"></p>
     <div id="replayLink" class="oculto-b"><input id="rlTexto" readonly aria-label="Link do replay"><button id="rlCopiar">Copiar</button><button id="rlEnviar" class="oculto-b">Enviar</button></div>
@@ -755,15 +745,15 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=61"></script>
+<script src="config.js?v=62"></script>
 <script>document.getElementById('bLingua').textContent = window.I18N && I18N.lang === 'en' ? 'PT' : 'EN';</script>
-<script src="lib/three.min.js?v=61"></script>
-<script src="desenhos.js?v=61"></script>
-<script src="fundos.js?v=61"></script>
-<script src="sons.js?v=61"></script>
-<script src="regras.js?v=61"></script>
-<script src="ia.js?v=61"></script>
-<script src="treino.js?v=61"></script>
-<script src="jogo.js?v=61"></script>
+<script src="lib/three.min.js?v=62"></script>
+<script src="desenhos.js?v=62"></script>
+<script src="fundos.js?v=62"></script>
+<script src="sons.js?v=62"></script>
+<script src="regras.js?v=62"></script>
+<script src="ia.js?v=62"></script>
+<script src="treino.js?v=62"></script>
+<script src="jogo.js?v=62"></script>
 </body>
 </html>

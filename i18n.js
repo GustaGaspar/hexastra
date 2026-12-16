@@ -33,7 +33,7 @@
     T: ['Centopeia', 'Centopeias', true], A: ['Barata', 'Baratas', true], Y: ['Mosca', 'Moscas', true], Q: ['Carrapato', 'Carrapatos', false]
   };
   const CORES = { Branco: 'White', Preto: 'Black', Laranja: 'Orange', Amarelo: 'Yellow', Pulsar: 'Pulsar' };
-  const NIVEIS = { Iniciante: 'Beginner', 'Fácil': 'Easy', Normal: 'Normal', 'Difícil': 'Hard', 'Impossível': 'Impossible', Agressivo: 'Aggressive' };
+  const NIVEIS = { Iniciante: 'Beginner', 'Fácil': 'Easy', Normal: 'Normal', 'Difícil': 'Hard', 'Muito difícil': 'Very hard', Agressivo: 'Aggressive' };
 
   // ================== frases exatas ==================
   const FRASES = {
@@ -47,9 +47,6 @@
     'Som: desligado': 'Sound: off',
     'Sua conta': 'Your account',
     'Entrar': 'Sign in',
-    'Mostrar se cada jogada foi boa ou ruim': 'Show whether each move was good or bad',
-    'Análise: sim': 'Analysis: on',
-    'Análise: não': 'Analysis: off',
     'Trocar o cenário': 'Change the scenery',
     'Cenário': 'Scenery',
     'Novo jogo': 'New game',
@@ -114,7 +111,7 @@
     'Fácil': 'Easy',
     'Normal': 'Normal',
     'Difícil': 'Hard',
-    'Impossível': 'Impossible',
+    'Muito difícil': 'Very hard',
     'Agressivo': 'Aggressive',
     'Joga para cercar a sua Rainha o mais rápido possível': 'Plays to surround your Queen as fast as possible',
     // bots com rosto, Clássico/Variantes e sala online
@@ -283,37 +280,6 @@
     'Toque numa peça sua para ver para onde ela anda.': 'Tap one of your pieces to see where it can go.',
     'Toque no seu nome, embaixo, para abrir ou fechar a reserva.': 'Tap your name, at the bottom, to open or close your reserve.',
     'O i piscando mostra o que a peça escolhida faz.': 'The blinking i shows what the chosen piece does.',
-
-    // ----- análise das jogadas -----
-    'Brilhante': 'Brilliant',
-    'Ótima': 'Great',
-    'Melhor jogada': 'Best move',
-    'Excelente': 'Excellent',
-    'Boa': 'Good',
-    'Jogada forçada': 'Forced move',
-    'Imprecisão': 'Inaccuracy',
-    'Erro': 'Mistake',
-    'Capivarada': 'Blunder',
-    'Vitória garantida: o rival não escapa mais!': "Guaranteed win: the rival can't escape anymore!",
-    'Não tinha mais saída: qualquer jogada perdia.': 'There was no way out: every move lost.',
-    'Era a única jogada possível.': 'It was the only possible move.',
-    'A única jogada que segura a partida, e difícil de ver!': 'The only move that holds the game, and a hard one to see!',
-    'A única jogada boa aqui. As outras eram bem piores.': 'The only good move here. The others were much worse.',
-    'Travou uma peça do rival.': 'Locked a rival piece.',
-    'Deu espaço para {o:S} {seu:S} {S}.': 'Gave your {S} some room.',
-    'A mesma jogada que o computador faria.': 'The same move the computer would make.',
-    'Quase a melhor.': 'Almost the best.',
-    'Dava para cercar {o:S} {S} rival agora mesmo!': 'You could have surrounded the rival {S} right now!',
-    'Você tinha vitória garantida e deixou escapar.': 'You had a guaranteed win and let it slip.',
-    'O rival cerca {o:S} {seu:S} {S} na próxima jogada!': 'The rival surrounds your {S} on the next move!',
-    'Agora o rival tem vitória garantida.': 'Now the rival has a guaranteed win.',
-    'Essa jogada deixou uma peça sua travada.': 'This move left one of your pieces locked.',
-    'Você travou uma peça sua.': 'You locked one of your own pieces.',
-    'Soltou uma peça rival que estava travada.': 'Freed a rival piece that was locked.',
-    'A melhor jogada encostava mais uma peça n{o:S} {S} rival.': 'The best move put one more piece against the rival {S}.',
-    'A melhor jogada travava uma peça do rival.': 'The best move locked a rival piece.',
-    'A melhor jogada dava mais espaço para {o:S} {seu:S} {S}.': 'The best move gave your {S} more room.',
-    'Havia uma jogada mais forte.': 'There was a stronger move.',
 
     // ----- fim de jogo -----
     'Empate': 'Draw',
@@ -549,28 +515,6 @@
     ['{#N} voltou.', '$1 is back.'],
     ['{#N} desconectou. Se voltar, a partida continua.', '$1 disconnected. If they come back, the match goes on.'],
     ['{#N} saiu da partida.', '$1 left the match.'],
-    // análise
-    ['{O:S} {S} rival agora tem {#n} vizinhos.', 'The rival {S} now has $1 neighbors.'],
-    ['Travou {#n} peças do rival.', 'Locked $1 rival pieces.'],
-    ['{O:S} {seu:S} {S} ficou com {#n} vizinhos. Perigo!', 'Your {S} now has $1 neighbors. Danger!'],
-    ['Você travou {#n} peças suas.', 'You locked $1 of your own pieces.'],
-    ['Melhor era {#T}.', 'The best move was to $1.'],
-    ['colocar {=um|uma} {#P}', 'place $a1 $1'],
-    ['colocar {=um|uma} {#P} encostando n{o:S} {S} rival', 'place $a1 $1 touching the rival {S}'],
-    ['colocar {=um|uma} {#P} para cima d{o:S} {S} rival', 'place $a1 $1 on top of the rival {S}'],
-    ['mover {=o|a} {#P}', 'move the $1'],
-    ['mover {=o|a} {#P} encostando n{o:S} {S} rival', 'move the $1 next to the rival {S}'],
-    ['mover {=o|a} {#P} para cima d{o:S} {S} rival', 'move the $1 on top of the rival {S}'],
-    ['Sua precisão: {#n}%', 'Your accuracy: $1%'],
-    ['Sua precisão: {#n}% ({#T})', 'Your accuracy: $1% ($2)'],
-    ['Precisão do {#N}: {#n}%', "$1's accuracy: $2%"],
-    ['Precisão do {#N}: {#n}% ({#T})', "$1's accuracy: $2% ($3)"],
-    ['1 brilhante', '1 brilliant move'],
-    ['{#n} brilhantes', '$1 brilliant moves'],
-    ['1 erro', '1 mistake'],
-    ['{#n} erros', '$1 mistakes'],
-    ['1 capivarada', '1 blunder'],
-    ['{#n} capivaradas', '$1 blunders'],
     // fim de jogo
     ['{#N} venceu!', '$1 wins!'],
     ['{#N} foi o último com {o:S} {S} livre.', '$1 was the last one with a free {S}.'],
@@ -622,7 +566,7 @@
     // treino
     ['{O:S} {S} continua com {#n} vizinhos. Tente mover {ele:S}.', 'The {S} still has $1 neighbors. Try moving it.'],
     ['{#X} Agora tente outro bicho.', '$1 Now try another bug.'],
-    // título da análise ("Branco: Ótima") - por último
+    // "Nome: texto" - por último
     ['{#N}: {#T}', '$1: $2']
   ];
 
@@ -981,7 +925,7 @@
     if (CORES[v]) return CORES[v];
     if ((m = /^Time (.+)$/.exec(v)) && CORES[m[1]]) return CORES[m[1]] + ' Team';
     if ((m = /^(\S+) ([0-9]+)$/.exec(v)) && CORES[m[1]]) return CORES[m[1]] + ' ' + m[2];
-    if ((m = /^Bot (\S+)( [0-9]+)?$/.exec(v)) && NIVEIS[m[1]]) return 'Bot ' + NIVEIS[m[1]] + (m[2] || '');
+    if ((m = /^Bot (.+?)( [0-9]+)?$/.exec(v)) && NIVEIS[m[1]]) return 'Bot ' + NIVEIS[m[1]] + (m[2] || '');
     if ((m = /^Jogador( [0-9]+)?$/.exec(v))) return 'Player' + (m[1] || '');
     if ((m = /^Mestre Akira( [0-9]+)?$/.exec(v))) return 'Master Akira' + (m[1] || '');
     if (v === 'Um jogador') return 'A player';
