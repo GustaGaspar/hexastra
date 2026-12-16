@@ -1119,7 +1119,7 @@
   const recolhidas = new Set((() => { try { return JSON.parse(localStorage.getItem('hexastra.recolhidas')) || []; } catch (err) { return []; } })());
   // lugar na tela: a minha reserva é sempre a 0 (esquerda no PC, embaixo no celular)
   function lugarMao(c) {
-    const eu = (cfg.modo === 'cpu' || online()) && cfg.lado >= 0 ? (duplas() ? cfg.lado % 2 : cfg.lado) : 0;
+    const eu = (cfg.modo === 'cpu' || cfg.modo === 'replay' || online()) && cfg.lado >= 0 ? (duplas() ? cfg.lado % 2 : cfg.lado) : 0;
     return (c - eu + estado.n) % estado.n;
   }
   function montarMaos() {
@@ -1427,13 +1427,15 @@
   // replay: guarda as jogadas que valeram (desfazer tira as que voltaram)
   let registro = [];
   const foto = () => ({ estado: R.clonar(estado), vistas: new Map(vistas), passes, nreg: registro.length });
+  // no app Android o endereço da página é interno: links sempre apontam para o site
+  const enderecoSite = () => (APP_NATIVO ? 'https://gustagaspar.github.io/hexastra/' : location.origin + location.pathname);
   // o link só existe se refazer as jogadas der exatamente a mesa atual
   function linkReplay() {
     if (!registro.length || treino() || cfg.modo === 'replay') return null;
     let r = null;
     try { r = R.gravarReplay(estado.modo, estado.modo === 'todos' ? estado.n : 4, estado.pecas, registro); } catch (err) { r = null; }
     if (!r || R.mesa(r.estado) !== R.mesa(estado)) return null;
-    return location.origin + location.pathname + '?replay=v2-' + [estado.modo, estado.modo === 'todos' ? estado.n : 4, estado.pecas].concat(r.cod).join('-');
+    return enderecoSite() + '?replay=v2-' + [estado.modo, estado.modo === 'todos' ? estado.n : 4, estado.pecas].concat(r.cod).join('-');
   }
   async function executar(a) {
     registro.push(a);
@@ -1632,6 +1634,7 @@
     const on = cfg.modo === 'replay';
     el.classList.toggle('ver', on);
     if (!on) return;
+    $('#rpHist').classList.toggle('oculto-b', !cfg.doHist);
     $('#rpNum').textContent = 'Jogada ' + cfg.rp + ' de ' + cfg.tokens.length;
     $('#rpTocar').textContent = cfg.tocando ? '❚❚' : '▶';
     $('#rpTocar').title = cfg.tocando ? 'Pausar' : 'Tocar';
@@ -1709,7 +1712,7 @@
     $('#fimConf').textContent = ''; $('#fimPontos').textContent = ''; $('#fimPontos').className = '';
     $('#bDeNovo').textContent = online() && cfg.rapida ? 'Procurar outro' : online() ? 'Jogar de novo (trocar cores)' : 'Jogar de novo';
     $('#bDeNovo').title = online() && !cfg.rapida ? 'Mesma sala e mesmas regras; as cores se revezam' : '';
-    if (online()) { if (!ON.espectador) conferirFim(meuLado, f); if (ON.host) tirarVivo(); } else contarPartida(meuLado, f);
+    if (online()) { if (!ON.espectador) conferirFim(meuLado, f); if (ON.host) tirarVivo(); } else { contarPartida(meuLado, f); gravarHist(meuLado, f); }
     $('#bDeNovo').classList.toggle('oculto-b', !!(online() && ON.espectador));
     botaoRevanche();
     abrir('#mFim');
@@ -1741,7 +1744,7 @@
     zerarRelogios();
     relBase = hora || agoraServidor(); tempoAvisado = -1;
     historico = []; vistas = new Map(); passes = 0; motivoEmpate = ''; registro = [];
-    zerarConferencia(); zerarRevanche();
+    zerarConferencia(); zerarRevanche(); chaveHist = '';
     if (cfg.modo === 'replay') { cfg.rp = 0; cfg.tocando = true; cfg.passando = false; }
     barraReplay();
     if (Array.isArray(refazer)) for (const a of refazer) refazerJogada(a);
@@ -2145,7 +2148,7 @@
   async function abrirConta() {
     try { await abrirBanco(); } catch (err) { avisar('Sem conexão com o servidor.'); return; }
     preencherConta(); abrir('#mConta');
-    if (CONTA.u) mostrarHist($('#ctHist'), CONTA.u.uid);
+    if (CONTA.u) mostrarMeuHist($('#ctHist'));
   }
   $('#bConta').addEventListener('click', abrirConta);
   $('#bContaMenu').addEventListener('click', abrirConta);
@@ -2370,49 +2373,163 @@
       b.textContent = v; s.textContent = r; d.append(b, s); el.appendChild(d);
     }
   }
-  // ----- histórico: hist/UID/CHAVE = { t, res (V/D/E), adv, modo, rep (link do replay), pts, anulada } -----
-  const NOME_MODO = { rapida: 'Partida rápida', duelo: 'Duelo', duplas: 'Duplas', todos: 'Todos contra Todos' };
+  // ----- histórico: as últimas 15 partidas, no aparelho e (com conta) em hist/UID/CHAVE -----
+  // { t, res (V/D/E), adv, modo, rep (link do replay), pts, anulada }
+  // modo = rapida.LADO | duelo.LADO | cpu.duelo.LADO | 2p.duelo.VENCEDOR (os antigos não têm o lado)
+  // adv = nomes na ordem da vez depois de mim, separados por ", "; bot = <nivel>
+  const MAX_HIST = 15;
+  var chaveHist = '';
+  function anotarConta(m) { const n = limparNome(m.n); if (n && typeof m.de === 'string') (ON.contas = ON.contas || {})[m.de] = n; }
+  function lerHistLocal() { try { const l = JSON.parse(localStorage.getItem('hexastra.hist')); return Array.isArray(l) ? l.filter(x => x && x.k && x.t) : []; } catch (err) { return []; } }
+  function guardarHistLocal(l) { try { localStorage.setItem('hexastra.hist', JSON.stringify(l)); } catch (err) { /* sem armazenamento */ } }
+  // partidas deste aparelho que valem para quem está usando agora
+  const histMeu = x => !x.uid || (!!CONTA.u && x.uid === CONTA.u.uid);
   function gravarHist(meuLado, fim) {
-    if (!CONTA.u || meuLado === null || ON.espectador) return;
-    const outros = ON.jogadores.filter(id => id && id !== ON.id).map(id => ON.nomes[id] || 'Jogador');
-    const link = linkReplay(), k = cfg.rapida ? cfg.canal : db.ref().push().key;
-    const h = { t: firebase.database.ServerValue.TIMESTAMP, res: fim === R.EMPATE ? 'E' : fim === meuLado ? 'V' : 'D', adv: outros.join(', ').slice(0, 80), modo: cfg.rapida ? 'rapida' : cfg.jogo };
+    const on = online();
+    if (!on && cfg.modo !== 'cpu' && cfg.modo !== '2p') return;
+    if (on && (ON.espectador || meuLado === null)) return;
+    const n = nAssentos(), outros = [];
+    if (cfg.modo !== '2p') for (let i = 1; i < n; i++) {
+      const s = (cfg.lado + i) % n, id = on ? ON.jogadores[s] : '', bot = on ? ON.bots[id] : cfg.nivel;
+      outros.push(bot ? '<' + bot + '>' : limparNome((ON.contas || {})[id] || ON.nomes[id] || 'Jogador').replace(/,/g, ' '));
+    }
+    const lado = cfg.modo === '2p' ? (fim === R.EMPATE ? 0 : fim) : cfg.lado;
+    const h = { res: fim === R.EMPATE ? 'E' : meuLado === null || fim === meuLado ? 'V' : 'D', adv: outros.join(', ').slice(0, 80),
+      modo: (on ? (cfg.rapida ? 'rapida' : cfg.jogo) : cfg.modo + '.' + cfg.jogo) + '.' + lado };
+    const link = linkReplay();
     if (link && link.indexOf('?') > 0 && link.length < 3000) h.rep = link.slice(link.indexOf('?'));
-    CONF.hist = k;
-    db.ref('hist/' + CONTA.u.uid + '/' + k).set(h).catch(() => {});
+    // desfazer depois do fim e acabar de novo regrava a mesma partida
+    const k = chaveHist = chaveHist || (on && cfg.rapida ? cfg.canal : 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+    if (on) CONF.hist = k;
+    const l = [Object.assign({ k, t: Date.now(), uid: CONTA.u ? CONTA.u.uid : '' }, h)].concat(lerHistLocal().filter(x => x.k !== k));
+    let meus = 0;
+    guardarHistLocal(l.filter(x => !histMeu(x) || ++meus <= MAX_HIST));
+    if (!CONTA.u) return;
+    const ref = db.ref('hist/' + CONTA.u.uid);
+    ref.child(k).set(Object.assign({ t: firebase.database.ServerValue.TIMESTAMP }, h)).then(() => podarHist(ref)).catch(() => {});
   }
-  function marcarHist(k, campos) { if (CONTA.u && k) db.ref('hist/' + CONTA.u.uid + '/' + k).update(campos).catch(() => {}); }
+  // passou de 15: as mais antigas somem da conta
+  async function podarHist(ref) {
+    const h = (await ref.once('value')).val() || {};
+    const velhas = Object.keys(h).sort((a, b) => (h[b].t || 0) - (h[a].t || 0)).slice(MAX_HIST);
+    await Promise.all(velhas.map(k => ref.child(k).remove()));
+  }
+  function marcarHist(k, campos) {
+    if (!k) return;
+    guardarHistLocal(lerHistLocal().map(x => (x.k === k ? Object.assign(x, campos) : x)));
+    if (CONTA.u) db.ref('hist/' + CONTA.u.uid + '/' + k).update(campos).catch(() => {});
+  }
+  async function lerHistConta(uid) {
+    const h = (await db.ref('hist/' + uid).orderByChild('t').limitToLast(MAX_HIST).once('value')).val() || {};
+    return Object.keys(h).filter(k => h[k] && h[k].t).map(k => Object.assign({ k }, h[k]));
+  }
+  // o meu: junta o que está no aparelho com o que está na conta
+  let pedidoHist = 0;
+  async function mostrarMeuHist(el) {
+    const pedido = ++pedidoHist;
+    const desenhar = conta => {
+      const tem = new Set(conta.map(x => x.k));
+      desenharHist(el, conta.concat(lerHistLocal().filter(x => histMeu(x) && !tem.has(x.k))), 'Nenhuma partida ainda. Jogue uma e ela aparece aqui.');
+    };
+    desenhar([]);
+    let logado = false;
+    try { logado = !!CONTA.u || !!localStorage.getItem('hexastra.logado'); } catch (err) { /* sem armazenamento */ }
+    if (!CHAVE || !logado) return;
+    try {
+      await abrirBanco();
+      if (CONTA.pronta) await CONTA.pronta;
+      if (!CONTA.u) return;
+      const conta = await lerHistConta(CONTA.u.uid);
+      if (pedido === pedidoHist) desenhar(conta);
+    } catch (err) { /* sem internet: fica o que está no aparelho */ }
+  }
+  // o de outro jogador (perfil do ranking): só as partidas online
   async function mostrarHist(el, uid) {
     el.innerHTML = '<p class="vazia">Carregando…</p>';
-    let h;
-    try { await abrirBanco(); h = (await db.ref('hist/' + uid).orderByChild('t').limitToLast(15).once('value')).val() || {}; }
+    let l;
+    try { await abrirBanco(); l = await lerHistConta(uid); }
     catch (err) { el.innerHTML = '<p class="vazia">Não deu para carregar as partidas.</p>'; return; }
-    const ks = Object.keys(h).filter(k => h[k] && h[k].t).sort((a, b) => h[b].t - h[a].t);
+    desenharHist(el, l.filter(x => !/^(cpu|2p)\./.test(x.modo || '')), 'Nenhuma partida online ainda.');
+  }
+  const doisDig = n => String(n).padStart(2, '0');
+  function infoHist(x) {
+    const p = String(x.modo || '').split('.'), ult = /^[0-3]$/.test(p[p.length - 1]) && p.length > 1 ? Number(p.pop()) : null;
+    const tipo = p[0] === 'cpu' || p[0] === '2p' ? p[0] : p[0] === 'rapida' ? 'rapida' : 'sala';
+    const jogo = NOME_JOGO[p[p.length - 1]] ? p[p.length - 1] : 'duelo';
+    const rep = typeof x.rep === 'string' && /^[?]replay=v2-[A-Za-z0-9-]+$/.test(x.rep) ? x.rep : '';
+    return { tipo, jogo, lado: ult, cor: ult === null ? null : JOG[jogo === 'duplas' ? ult % 2 : ult], rep, jogadas: rep ? rep.split('-').slice(4).filter(t => t && t !== 'T').length : 0,
+      nomes: String(x.adv || '').split(', ').filter(Boolean).map(n => { const m = /^<([a-z]+)>$/.exec(n); return m && BOTS[m[1]] ? { bot: m[1], nome: nomeBot(m[1]) } : { nome: n }; }) };
+  }
+  const TIPO_HIST = { cpu: 'Contra o computador', '2p': 'Na mesma tela', rapida: 'Partida rápida', sala: 'Sala online' };
+  function desenharHist(el, l, vazio) {
+    l.sort((a, b) => b.t - a.t);
     el.textContent = '';
-    if (!ks.length) { el.innerHTML = '<p class="vazia">Nenhuma partida online ainda.</p>'; return; }
-    for (const k of ks) {
-      const x = h[k], l = document.createElement('div'), r = document.createElement('b'), txt = document.createElement('span'), sub = document.createElement('small'), p = document.createElement('span');
-      l.className = 'hl';
-      r.className = 'r ' + x.res; r.textContent = x.res;
-      r.title = x.res === 'V' ? 'Vitória' : x.res === 'D' ? 'Derrota' : 'Empate';
-      txt.textContent = 'contra ' + (x.adv || '?');
-      const d = new Date(x.t);
-      sub.textContent = (NOME_MODO[x.modo] || 'Online') + ' · ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-      txt.appendChild(sub);
-      p.className = 'p';
-      if (x.anulada) { p.textContent = 'anulada'; p.classList.add('nada'); p.title = 'Os jogadores não viram o mesmo resultado'; }
-      else if (typeof x.pts === 'number') { p.textContent = (x.pts > 0 ? '+' : x.pts < 0 ? '−' : '±') + Math.abs(x.pts); p.classList.add(x.pts > 0 ? 'mais' : x.pts < 0 ? 'menos' : 'nada'); }
-      else if (x.modo === 'rapida') { p.textContent = '…'; p.classList.add('nada'); p.title = 'Pontos ainda não confirmados'; }
-      l.append(r, txt, p);
-      if (x.rep && /^[?]replay=v2-[A-Za-z0-9-]+$/.test(x.rep)) {
-        const b = document.createElement('button');
-        b.textContent = 'Replay'; b.title = 'Assistir esta partida (abre em outra aba)';
-        b.addEventListener('click', () => window.open(location.origin + location.pathname + x.rep, '_blank'));
-        l.appendChild(b);
-      } else l.appendChild(document.createElement('i'));
-      el.appendChild(l);
+    const por = (pai, tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; pai.appendChild(e); return e; };
+    if (!l.length) { por(el, 'p', 'vazia', vazio); return; }
+    for (const x of l.slice(0, MAX_HIST)) {
+      const f = infoHist(x), li = por(el, 'div', 'hl'), mesma = f.tipo === '2p';
+      const r = por(li, 'b', 'r ' + (mesma ? 'E' : x.res), mesma ? '2' : x.res);
+      r.title = mesma ? 'Na mesma tela' : x.res === 'V' ? 'Vitória' : x.res === 'D' ? 'Derrota' : 'Empate';
+      const meio = por(li, 'div', 'hm'), tit = por(meio, 'div', 'ht');
+      const gente = o => {
+        const g = por(tit, 'span', 'hn');
+        if (o.bot) por(g, 'span', 'rosto-mini').innerHTML = rostoBot(o.bot);
+        const b = por(g, 'b', '', o.nome);
+        if (o.bot) por(g, 'em', '', NOME_NIVEL[o.bot]); else b.dataset.i18n = 'nao';
+      };
+      if (mesma) por(tit, 'b', '', x.res === 'E' ? 'Empate' : f.cor ? f.cor.nome + ' venceu!' : '');
+      else {
+        // duplas: o segundo depois de mim é o meu parceiro
+        const par = f.jogo === 'duplas' && f.lado !== null && f.nomes.length === 3 ? f.nomes[1] : null;
+        por(tit, 'span', 'hc', 'contra');
+        f.nomes.filter(o => o !== par).forEach(gente);
+        if (!f.nomes.length) por(tit, 'b', '', '?');
+        if (par) { por(tit, 'span', 'hc', 'em dupla com'); gente(par); }
+      }
+      const inf = por(meio, 'div', 'hi'), d = new Date(x.t);
+      if (f.cor && !mesma) { const c = por(inf, 'span', 'cor', 'Jogou de ' + f.cor.nome); c.style.setProperty('--c', f.cor.css); }
+      por(inf, 'span', '', TIPO_HIST[f.tipo]);
+      por(inf, 'span', '', NOME_JOGO[f.jogo]);
+      if (f.jogadas) por(inf, 'span', '', f.jogadas === 1 ? '1 jogada' : f.jogadas + ' jogadas');
+      por(inf, 'span', '', doisDig(d.getDate()) + '/' + doisDig(d.getMonth() + 1) + ' ' + doisDig(d.getHours()) + ':' + doisDig(d.getMinutes()));
+      if (x.anulada) por(inf, 'span', 'p', 'anulada').title = 'Os jogadores não viram o mesmo resultado';
+      else if (typeof x.pts === 'number') por(inf, 'span', 'p ' + (x.pts > 0 ? 'mais' : x.pts < 0 ? 'menos' : ''), (x.pts > 0 ? '+' : x.pts < 0 ? '−' : '±') + Math.abs(x.pts));
+      else if (f.tipo === 'rapida') por(inf, 'span', 'p', '…').title = 'Pontos ainda não confirmados';
+      const bts = por(li, 'div', 'hb');
+      if (!f.rep) { por(bts, 'small', '', 'sem replay'); continue; }
+      por(bts, 'button', 'ver', '▶ Replay').addEventListener('click', () => { som('sel'); verReplay(f); });
+      const cp = por(bts, 'button', '', 'Copiar link');
+      cp.addEventListener('click', async () => {
+        som('sel');
+        const url = enderecoSite() + f.rep;
+        try { await navigator.clipboard.writeText(url); }
+        catch (err) {
+          const i = por(li, 'textarea', '', url);
+          i.select();
+          let ok = false;
+          try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+          i.remove();
+          if (!ok) { avisar('Não deu para copiar o link.'); return; }
+        }
+        cp.textContent = 'Copiado!';
+        setTimeout(() => { cp.textContent = 'Copiar link'; }, 1800);
+      });
     }
   }
+  // toca aqui mesmo; com partida em andamento abre em outra aba para não perder a partida
+  function verReplay(f) {
+    if (online() || ON.jogando || (jogoAtivo && estado.fim === null && (cfg.modo === 'cpu' || cfg.modo === '2p'))) {
+      if (APP_NATIVO) avisar('Termine ou saia da partida atual para ver o replay.');
+      else window.open(enderecoSite() + f.rep, '_blank');
+      return;
+    }
+    for (const id of ['#mHist', '#mConta', '#mPerfil', '#mRanking']) fechar(id);
+    tocarReplay(f.rep.slice('?replay='.length), f.tipo !== '2p' && f.lado !== null ? f.lado : 0, true);
+  }
+  function abrirHist() { abrir('#mHist'); mostrarMeuHist($('#histLista')); }
+  $('#bHist').addEventListener('click', () => { som('sel'); abrirHist(); });
+  $('#histFechar').addEventListener('click', () => fechar('#mHist'));
+  $('#rpHist').addEventListener('click', () => { som('sel'); if (cfg.tocando) controleReplay('tocar'); abrirHist(); });
   async function abrirPerfil(uid, p) {
     try { await abrirBanco(); } catch (err) { avisar('Sem conexão com o servidor.'); return; }
     if (!p) { try { p = (await db.ref('usuarios/' + uid).once('value')).val(); } catch (err) { p = null; } }
@@ -2864,6 +2981,7 @@
     }
     desligarChat();
     ON.rapida = false; ON.espectador = false; ON.senhaSala = false;
+    ON.contas = {};
     ON.ref = null; ON.codigo = null; ON.jogando = false; ON.pronta = null; ON.dadosSala = null; ON.host = false; ON.jogadores = []; ON.prontos = {}; ON.bots = {}; ON.vigias = [];
     fechar('#mSala');
   }
@@ -2927,6 +3045,8 @@
     salvarRetomar();
     vigiarJogadores(ids.length);
     iniciar(null, hora);
+    // conta: o nome da conta de cada um, para o histórico (o nick da sala pode ser outro)
+    if (CONTA.perfil && CONTA.perfil.nome) enviar({ t: 'conta', n: CONTA.perfil.nome });
   }
   // quem criou a sala manda a lista para todos; a partida só começa quando ele clicar em Iniciar
   function atualizarEspera() {
@@ -2967,7 +3087,7 @@
     $('#salaInfo').innerHTML = [NOME_JOGO[ON.jogo] || 'Clássico', ON.jogo === 'todos' ? '3 ou 4 jogadores' : ON.vagas + ' jogadores', ON.pecas && ON.pecas !== 'todas' ? 'Peças: ' + listaPecas(ON.pecas) : 'Todas as peças', ON.tempo ? ON.tempo + ' min cada' : 'Sem limite de tempo', 'Código ' + (ON.codigo || '')].map(x => '<span>' + x + '</span>').join('');
     $('#salaRegras').classList.toggle('oculto-b', !ON.host);
     if (ON.host) { rotuloJogo('#salaJogo', ON.jogo); marcarSeg('#salaPecas', ON.pecas === 'todas' ? 'todas' : 'pers'); marcarSeg('#salaTempo', String(ON.tempo || 0)); }
-    $('#salaLink').value = location.origin + location.pathname + '?sala=' + (ON.codigo || '');
+    $('#salaLink').value = enderecoSite() + '?sala=' + (ON.codigo || '');
     const lista = $('#salaLista');
     lista.textContent = '';
     // em duplas as vagas aparecem agrupadas por time (0 e 2 juntos, 1 e 3 juntos)
@@ -3301,6 +3421,7 @@
       else entrarLobby();
     }
     else if (msg.t === 'chat') mostrarChat(msg);
+    else if (msg.t === 'conta') anotarConta(msg);
     else if (msg.t === 'emote') { if (!semEmotes && typeof msg.s === 'number') bolha(msg.s, msg.e); }
     else if (msg.t === 'revanche') { if (cfg.rapida && !ON.espectador) { if (!REV.ele && !REV.eu) avisar('O adversário quer revanche!'); REV.ele = true; botaoRevanche(); checarRevanche(); } }
     else if (msg.t === 'revancheVai') {
@@ -3496,6 +3617,7 @@
     for (const m of msgs.slice(ini + 1)) if (m.t === 'fim' && typeof m.s === 'number') { CONF.votos[m.s] = { f: m.f, h: m.h }; if (m.de === ON.id) CONF.contado = true; }
     if (cfg.rapida) vigiarDuelo();
     refazerChat(msgs);
+    msgs.forEach(m => { if (m.t === 'conta') anotarConta(m); });
     ouvirMsgs(ultima);
     ligarPresenca();
     if (ON.host) ligarHost();
@@ -3752,12 +3874,13 @@
     // recarregou a página do link: volta direto para a partida
     if (r && r.codigo === codigo) retomar(); else entrarSala(codigo, '');
   }
-  if (params.has('replay')) {
-    const p = params.get('replay').split('-'), v2 = p[0] === 'v2';
+  function tocarReplay(txt, lado, doHist) {
+    const p = txt.split('-'), v2 = p[0] === 'v2';
     if (v2) p.shift();
     const jogo = ['duelo', 'duplas', 'todos'].includes(p[0]) ? p[0] : 'duelo';
-    cfg = { jogo, lados: Number(p[1]) || 4, modo: 'replay', nivel: 'normal', lado: 0, pecas: p[2] || 'todas', tempo: 0, v2, tokens: p.slice(3).filter(x => /^(T|[0-9a-z]+)$/.test(x)) };
+    cfg = { jogo, lados: Number(p[1]) || 4, modo: 'replay', nivel: 'normal', lado, doHist, pecas: p[2] || 'todas', tempo: 0, v2, tokens: p.slice(3).filter(x => /^(T|[0-9a-z]+)$/.test(x)) };
     iniciar();
   }
+  if (params.has('replay')) tocarReplay(params.get('replay'), 0, false);
   if (params.has('demo')) { cfg = { jogo: params.get('jogo') || 'duelo', lados: Number(params.get('lados') || 4), modo: 'demo', nivel: params.get('demo') || 'normal', lado: 0 }; iniciar(); }
 })();

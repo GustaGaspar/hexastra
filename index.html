@@ -335,13 +335,20 @@
   .conta label.mini { display: block; text-align: left; margin: 4px 0 6px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--txt2); }
   .hist { max-height: 34vh; overflow-y: auto; text-align: left; margin-bottom: 6px; }
   .hist .vazia { opacity: .7; font-size: 13px; margin: 6px 0; }
-  .hl { display: grid; grid-template-columns: 26px 1fr auto auto; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 9px; font-size: 13px; }
+  .hl { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 4px 10px; padding: 9px 8px; border-radius: 9px; font-size: 13px; position: relative; }
   .hl:nth-child(odd) { background: rgba(255,255,255,.04); }
   .hl .r { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; font-weight: 700; font-size: 12px; background: rgba(255,255,255,.08); }
   .hl .r.V { background: rgba(110, 220, 130, .22); color: #8ee69c; } .hl .r.D { background: rgba(255, 120, 100, .2); color: #ff9a88; }
-  .hl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hl small { display: block; opacity: .6; font-size: 11px; }
-  .hl .p { font-variant-numeric: tabular-nums; font-weight: 600; } .hl .p.mais { color: #8ee69c; } .hl .p.menos { color: #ff9a88; } .hl .p.nada { opacity: .55; font-weight: 400; font-size: 11.5px; }
-  .hl button { padding: 4px 9px; border-radius: 8px; border: 1px solid var(--linha); background: rgba(255,255,255,.06); font-size: 12px; }
+  .hl .hm { min-width: 0; } .hl .ht, .hl .hi { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; }
+  .hl .hc { opacity: .65; } .hl .hn { display: inline-flex; align-items: center; gap: 5px; min-width: 0; } .hl .hn b { overflow-wrap: anywhere; }
+  .hl .hn em { font-style: normal; font-size: 11px; padding: 0 7px; border-radius: 999px; background: rgba(255,255,255,.09); color: var(--txt2); }
+  .hl .hi { margin-top: 3px; font-size: 11.5px; color: var(--txt2); } .hl .hi span:not(:last-child)::after { content: '·'; margin-left: 7px; opacity: .6; }
+  .hl .cor { display: inline-flex; align-items: center; gap: 5px; } .hl .cor::after { margin-left: 2px !important; } .hl .hi .cor::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  .hl .p { font-variant-numeric: tabular-nums; font-weight: 600; } .hl .p.mais { color: #8ee69c; } .hl .p.menos { color: #ff9a88; }
+  .hl .hb { display: flex; flex-direction: column; gap: 4px; } .hl .hb small { opacity: .5; font-size: 11px; } .hl textarea { position: absolute; opacity: 0; pointer-events: none; }
+  .hl button { padding: 5px 10px; border-radius: 8px; border: 1px solid var(--linha); background: rgba(255,255,255,.06); font-size: 12px; white-space: nowrap; } .hl button.ver { background: rgba(255, 138, 42, .2); }
+  .caixa-hist { width: min(620px, calc(100vw - 24px)); max-width: none; } .caixa-hist .hist { max-height: 60vh; margin-top: 12px; } .hist { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.25) transparent; }
+  @media (max-width: 480px) { .hl { grid-template-columns: 26px 1fr; } .hl .hb { grid-column: 2; flex-direction: row; } .hl button { padding: 8px 12px; } }
   .rk { cursor: pointer; } .rk:hover { background: rgba(255,255,255,.09); }
   .rk b { display: flex; align-items: center; gap: 8px; min-width: 0; } .rk b i { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
   #bolhas { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
@@ -398,6 +405,7 @@
   #barraReplay button:hover:not(:disabled) { background: var(--painel2); }
   #barraReplay button:disabled { opacity: .3; cursor: default; }
   #rpTocar { background: var(--cor) !important; color: #111 !important; font-weight: 700; }
+  #rpHist { padding: 0 12px; font-size: 13px !important; } #rpHist.oculto-b { display: none; }
   #rpNum { font-size: 13px; color: var(--txt2); padding: 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   #replayLink { display: flex; gap: 6px; margin-top: 12px; }
   #replayLink.oculto-b { display: none; }
@@ -504,7 +512,7 @@
     .tr-valores { grid-template-columns: 1fr; }
   }
 </style>
-<script src="i18n.js?v=62"></script>
+<script src="i18n.js?v=63"></script>
 </head>
 <body data-vez="0">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -537,7 +545,7 @@
 <div id="bolhas"></div>
 <div id="emotes" class="oculto-b"><button id="bEmote" class="vidro" title="Mandar uma reação">😀</button><div id="emoteLista" class="vidro"></div></div>
 <div id="chat" class="vidro"><button id="bChat" title="Mostrar ou esconder o chat"><span>💬 Chat</span><span id="chatNovas"></span><b class="seta">▾</b></button><div id="chatCorpo"><div><div id="chatLista" aria-live="polite"></div><input id="chatTexto" maxlength="200" autocomplete="off" placeholder="Escreva e aperte Enter" aria-label="Mensagem do chat"></div></div></div>
-<div id="barraReplay" class="vidro"><button id="rpInicio" title="Começo (Home)">⏮</button><button id="rpVoltar" title="Voltar uma jogada (←)">◀</button><button id="rpTocar" title="Tocar/pausar (espaço)">▶</button><button id="rpAvancar" title="Avançar uma jogada (→)">▶▶</button><button id="rpFim" title="Final (End)">⏭</button><span id="rpNum"></span></div>
+<div id="barraReplay" class="vidro"><button id="rpHist" class="oculto-b">Histórico</button><button id="rpInicio" title="Começo (Home)">⏮</button><button id="rpVoltar" title="Voltar uma jogada (←)">◀</button><button id="rpTocar" title="Tocar/pausar (espaço)">▶</button><button id="rpAvancar" title="Avançar uma jogada (→)">▶▶</button><button id="rpFim" title="Final (End)">⏭</button><span id="rpNum"></span></div>
 
 <div class="modal" id="mInicio">
   <div class="caixa vidro menu-caixa" data-tela="modo">
@@ -556,7 +564,7 @@
         <button data-v="online"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M5 16h22M16 5c-4 4-4 18 0 22M16 5c4 4 4 18 0 22"/></svg><b>Online</b><small>Partida rápida ou salas com amigos e bots</small></button>
         <button data-v="demo"><svg viewBox="0 0 32 32"><path d="M3 16s5-9 13-9 13 9 13 9-5 9-13 9S3 16 3 16z"/><circle cx="16" cy="16" r="4"/></svg><b>Assistir</b><small>O computador joga sozinho</small></button>
       </div>
-      <div class="linhaB"><button id="bComo">Como jogar</button><button id="bVoltar" class="oculto-b">Voltar à partida</button></div>
+      <div class="linhaB"><button id="bHist">Histórico</button><button id="bComo">Como jogar</button><button id="bVoltar" class="oculto-b">Voltar à partida</button></div>
     </div>
 
     <!-- tela 2: opções do modo escolhido -->
@@ -704,7 +712,7 @@
       <label for="ctNome">Seu nome</label><input id="ctNome" maxlength="16" aria-label="Seu nome">
       <div class="liga-linha" id="ctLiga"></div>
       <div id="ctNums"></div>
-      <label class="mini">Últimas partidas online</label>
+      <label class="mini">Últimas partidas</label>
       <div class="hist" id="ctHist"></div>
       <div class="linhaB" style="margin-top:0"><button id="ctRanking">Ver ranking</button><button id="ctSair">Sair da conta</button></div>
     </div>
@@ -718,6 +726,15 @@
     <p class="sub">Pontos da partida rápida. Vencer quem tem mais pontos vale mais. Só vale quando os dois jogadores confirmam o mesmo resultado.</p>
     <div id="rkLista"></div>
     <div class="linhaB"><button id="rkFechar">Fechar</button></div>
+  </div>
+</div>
+
+<div class="modal oculto" id="mHist">
+  <div class="caixa vidro caixa-hist">
+    <h2>Histórico</h2>
+    <p class="dica">Suas últimas 15 partidas. As mais antigas somem.</p>
+    <div class="hist" id="histLista"></div>
+    <div class="linhaB"><button id="histFechar">Fechar</button></div>
   </div>
 </div>
 
@@ -745,15 +762,15 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=62"></script>
+<script src="config.js?v=63"></script>
 <script>document.getElementById('bLingua').textContent = window.I18N && I18N.lang === 'en' ? 'PT' : 'EN';</script>
-<script src="lib/three.min.js?v=62"></script>
-<script src="desenhos.js?v=62"></script>
-<script src="fundos.js?v=62"></script>
-<script src="sons.js?v=62"></script>
-<script src="regras.js?v=62"></script>
-<script src="ia.js?v=62"></script>
-<script src="treino.js?v=62"></script>
-<script src="jogo.js?v=62"></script>
+<script src="lib/three.min.js?v=63"></script>
+<script src="desenhos.js?v=63"></script>
+<script src="fundos.js?v=63"></script>
+<script src="sons.js?v=63"></script>
+<script src="regras.js?v=63"></script>
+<script src="ia.js?v=63"></script>
+<script src="treino.js?v=63"></script>
+<script src="jogo.js?v=63"></script>
 </body>
 </html>
