@@ -172,6 +172,8 @@
   .bots button.on .av { border-color: var(--a); box-shadow: 0 0 14px rgba(255, 162, 58, .45); }
   .bots b { font-size: 13.5px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .bots small { font-size: 11px; color: var(--txt2); }
+  .bots button[data-v="lenda"] { grid-column: 1 / -1; border-color: rgba(95, 242, 255, .35); background: linear-gradient(90deg, rgba(95, 242, 255, .08), rgba(140, 90, 255, .1)); }
+  .estrelas .coroa { font-weight: 400; margin-right: 3px; color: #5ff2ff; }
   .rosto { display: block; width: 100%; height: 100%; }
   .estrelas { display: inline-flex; align-items: center; gap: 1px; font-size: 12px; line-height: 1; color: #ffc23a; letter-spacing: 1px; white-space: nowrap; }
   .estrelas i { font-style: normal; color: rgba(255, 255, 255, .16); }
@@ -512,7 +514,7 @@
     .tr-valores { grid-template-columns: 1fr; }
   }
 </style>
-<script src="i18n.js?v=63"></script>
+<script src="i18n.js?v=64"></script>
 </head>
 <body data-vez="0">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -559,7 +561,7 @@
       <div class="nick" id="gApelido"><label for="onApelido">Seu nick</label><input id="onApelido" maxlength="16" placeholder="Como vão te chamar na vez" aria-label="Seu nick"><button id="bContaMenu" class="oculto-b">Entrar com Google</button></div>
       <div class="modos" id="segModo">
         <button data-v="treino" class="treino-card"><svg viewBox="0 0 32 32"><path d="M4 11l12-6 12 6-12 6z"/><path d="M9 14v7c0 2 3 4 7 4s7-2 7-4v-7M28 11v8"/></svg><span><b>Aprender a jogar</b><small>Treino passo a passo: regras, movimentos e estratégia, com tarefas no tabuleiro</small></span></button>
-        <button data-v="cpu"><svg viewBox="0 0 32 32"><rect x="6" y="9" width="20" height="15" rx="4"/><circle cx="12.5" cy="16.5" r="2"/><circle cx="19.5" cy="16.5" r="2"/><path d="M16 9V5M13 28h6"/></svg><b>Contra o computador</b><small>Seis adversários, do Pedrinho ao Mestre Akira</small></button>
+        <button data-v="cpu"><svg viewBox="0 0 32 32"><rect x="6" y="9" width="20" height="15" rx="4"/><circle cx="12.5" cy="16.5" r="2"/><circle cx="19.5" cy="16.5" r="2"/><path d="M16 9V5M13 28h6"/></svg><b>Contra o computador</b><small>Sete adversários, do Pedrinho ao Ômega</small></button>
         <button data-v="2p"><svg viewBox="0 0 32 32"><circle cx="11" cy="11" r="4"/><circle cx="22" cy="11" r="4"/><path d="M4 26c0-4 3-7 7-7s7 3 7 7M15 26c0-4 3-7 7-7s7 3 7 7"/></svg><b>Na mesma tela</b><small>Passem o aparelho a cada vez</small></button>
         <button data-v="online"><svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M5 16h22M16 5c-4 4-4 18 0 22M16 5c4 4 4 18 0 22"/></svg><b>Online</b><small>Partida rápida ou salas com amigos e bots</small></button>
         <button data-v="demo"><svg viewBox="0 0 32 32"><path d="M3 16s5-9 13-9 13 9 13 9-5 9-13 9S3 16 3 16z"/><circle cx="16" cy="16" r="4"/></svg><b>Assistir</b><small>O computador joga sozinho</small></button>
@@ -762,15 +764,15 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=63"></script>
+<script src="config.js?v=64"></script>
 <script>document.getElementById('bLingua').textContent = window.I18N && I18N.lang === 'en' ? 'PT' : 'EN';</script>
-<script src="lib/three.min.js?v=63"></script>
-<script src="desenhos.js?v=63"></script>
-<script src="fundos.js?v=63"></script>
-<script src="sons.js?v=63"></script>
-<script src="regras.js?v=63"></script>
-<script src="ia.js?v=63"></script>
-<script src="treino.js?v=63"></script>
-<script src="jogo.js?v=63"></script>
+<script src="lib/three.min.js?v=64"></script>
+<script src="desenhos.js?v=64"></script>
+<script src="fundos.js?v=64"></script>
+<script src="sons.js?v=64"></script>
+<script src="regras.js?v=64"></script>
+<script src="ia.js?v=64"></script>
+<script src="treino.js?v=64"></script>
+<script src="jogo.js?v=64"></script>
 </body>
 </html>

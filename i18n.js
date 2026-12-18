@@ -33,7 +33,7 @@
     T: ['Centopeia', 'Centopeias', true], A: ['Barata', 'Baratas', true], Y: ['Mosca', 'Moscas', true], Q: ['Carrapato', 'Carrapatos', false]
   };
   const CORES = { Branco: 'White', Preto: 'Black', Laranja: 'Orange', Amarelo: 'Yellow', Pulsar: 'Pulsar' };
-  const NIVEIS = { Iniciante: 'Beginner', 'Fácil': 'Easy', Normal: 'Normal', 'Difícil': 'Hard', 'Muito difícil': 'Very hard', Agressivo: 'Aggressive' };
+  const NIVEIS = { Iniciante: 'Beginner', 'Fácil': 'Easy', Normal: 'Normal', 'Difícil': 'Hard', 'Muito difícil': 'Very hard', Agressivo: 'Aggressive', Lenda: 'Legend' };
 
   // ================== frases exatas ==================
   const FRASES = {
@@ -120,7 +120,10 @@
     'Duplas, Todos contra Todos': 'Doubles, Free-for-all',
     '3 ou 4 jogadores, cada um por si': '3 or 4 players, every player for themselves',
     'Modos da casa, com mais jogadores. Escolha um e ajuste o resto na tela anterior.': 'House modes, with more players. Pick one and set up the rest on the previous screen.',
-    'Seis adversários, do Pedrinho ao Mestre Akira': 'Six opponents, from Pedrinho to Master Akira',
+    'Sete adversários, do Pedrinho ao Ômega': 'Seven opponents, from Pedrinho to Omega',
+    'Ômega': 'Omega',
+    'Lenda': 'Legend',
+    'Ômega ninguém sabe quem é. Calcula tudo, lembra de tudo e não tem pressa.': 'Nobody knows who Omega is. Calculates everything, remembers everything and is never in a hurry.',
     'Mestre Akira': 'Master Akira',
     'Pedrinho tem 8 anos e está aprendendo agora. Erra bastante e deixa muita coisa passar.': 'Pedrinho is 8 and just learning. He makes lots of mistakes and misses a lot.',
     'Bia joga por diversão. Conhece as regras, mas se distrai e deixa brechas.': 'Bia plays for fun. She knows the rules, but gets distracted and leaves openings.',
@@ -940,6 +943,7 @@
     if ((m = /^Bot (.+?)( [0-9]+)?$/.exec(v)) && NIVEIS[m[1]]) return 'Bot ' + NIVEIS[m[1]] + (m[2] || '');
     if ((m = /^Jogador( [0-9]+)?$/.exec(v))) return 'Player' + (m[1] || '');
     if ((m = /^Mestre Akira( [0-9]+)?$/.exec(v))) return 'Master Akira' + (m[1] || '');
+    if ((m = /^Ômega( [0-9]+)?$/.exec(v))) return 'Omega' + (m[1] || '');
     if (v === 'Um jogador') return 'A player';
     if (v === 'Você') return 'You';
     if (v === 'o jogador') return 'the player';

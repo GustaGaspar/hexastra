@@ -395,17 +395,23 @@
         gola: '<path d="M22 47l10 14 10-14" fill="none" stroke="#f0d28a" stroke-width="2.4"/>',
         rosto: '<path d="M27 20.5h10M28 22.4h8" stroke="#c49a72" stroke-width=".8"/><path d="M24.5 30q2.5 1.8 5 0M34.5 30q2.5 1.8 5 0" stroke="#2a2030" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M22 27q3-3 7-1.4M42 27q-3-3-7-1.4" stroke="#f4f4f4" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M21 33c1 9 5 16 11 21 6-5 10-12 11-21-3 3-6 4.5-11 4.5S24 36 21 33z" fill="#f2f2f2"/><path d="M25 35.5q4-3 7-.8 3-2.2 7 .8-1 2-3.5 1.6L32 36.4l-3.5.7c-2.5.4-3.5-1.6-3.5-1.6z" fill="#fff"/>',
         frente: '<circle cx="32" cy="13.6" r="3.2" fill="#e8e8e8"/><ellipse cx="27" cy="19.5" rx="3.5" ry="1.6" fill="#fff" opacity=".35"/><path d="M19 29c-2-3-1-7 1-8 0 3 1 5 1 8zM45 29c2-3 1-7-1-8 0 3-1 5-1 8z" fill="#e8e8e8"/>' }) },
+    // o mais forte de todos: busca funda que lembra posições (nível 'lenda' na IA)
+    lenda: { nome: 'Ômega', estrelas: 5, coroa: true, txt: 'Ômega ninguém sabe quem é. Calcula tudo, lembra de tudo e não tem pressa.',
+      svg: retrato({ fundo: '#0c0a1c', roupa: '#1b1733', pele: '#1a1528', rx: 12, ry: 14.5,
+        atras: '<path d="M10 60c0-26 8-46 22-48 14 2 22 22 22 48z" fill="#2a2350"/>',
+        rosto: '<ellipse cx="27" cy="30" rx="2.6" ry="1.5" fill="#5ff2ff"/><ellipse cx="37" cy="30" rx="2.6" ry="1.5" fill="#5ff2ff"/><ellipse cx="27" cy="30" rx="5" ry="3" fill="#5ff2ff" opacity=".18"/><ellipse cx="37" cy="30" rx="5" ry="3" fill="#5ff2ff" opacity=".18"/>',
+        frente: '<path d="M17 44c0-20 6-31 15-32 9 1 15 12 15 32-3-12-8-19-15-19s-12 7-15 19z" fill="#342b63"/><path d="M32 12l-2 5h4z" fill="#ffd23a"/>' }) },
     agressivo: { nome: 'Rex', estrelas: 3, fogo: true, txt: preencher('Rex, o Brigão, só quer cercar {o:S} {seu:S} {S}. Ataca sem parar, mesmo arriscando.'),
       svg: retrato({ fundo: '#4a1712', roupa: '#26232e', pele: '#d99a6c', rx: 13, ry: 14.5,
         gola: '<path d="M22 47l10 9 10-9 4 4-14 12-14-12z" fill="#3a3644"/>',
         rosto: olhos(30.5, 1.8) + '<path d="M23 25.8l6.5 2.4M41 25.8l-6.5 2.4" stroke="#2a1410" stroke-width="2.4" stroke-linecap="round"/><path d="M25.5 35.5h13q-1.5 6-6.5 6-5 0-6.5-6z" fill="#6a1a1a"/><path d="M26 35.5h12l-.4 1.6H26.4z" fill="#fff"/><path d="M38.5 31.2l3 4" stroke="#a5553a" stroke-width="1" stroke-linecap="round"/><circle cx="45.4" cy="34.6" r="1.7" fill="none" stroke="#ffd23a" stroke-width="1"/>',
         frente: '<path d="M19.5 27c0-7 5-12 12.5-12s12.5 5 12.5 12c-2-3-6-5-12.5-5S21.5 24 19.5 27z" fill="#3a2a24" opacity=".55"/><path d="M27 20l1-11 3 6 2-9 2 9 3-6 1 11q-6-2-12 0z" fill="#ff4d2e"/><path d="M31.4 15l1.6-6 1 6z" fill="#ffb347"/>' }) }
   };
-  const NIVEL_ORDEM = ['iniciante', 'facil', 'normal', 'dificil', 'impossivel', 'agressivo'];
-  const NOME_NIVEL = { iniciante: 'Iniciante', agressivo: 'Agressivo', facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', impossivel: 'Muito difícil' };
+  const NIVEL_ORDEM = ['iniciante', 'facil', 'normal', 'dificil', 'impossivel', 'agressivo', 'lenda'];
+  const NOME_NIVEL = { iniciante: 'Iniciante', agressivo: 'Agressivo', facil: 'Fácil', normal: 'Normal', dificil: 'Difícil', impossivel: 'Muito difícil', lenda: 'Lenda' };
   const NOME_JOGO = { duelo: 'Clássico', duplas: 'Duplas', todos: 'Todos contra Todos' };
   const FOGO = '<svg class="fogo" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1c1 3 4 4.5 4 8.5A4 4 0 0 1 4 9.5C4 7 5.5 6 6 4c1 1.2 1.3 2.3 1.2 3.3C8.5 6 8.6 3.5 8 1z" fill="#ff5a2a"/><path d="M8 8c.6 1.2 2 1.8 2 3.3a2 2 0 0 1-4 0c0-1 .6-1.6 1-2.3.4.5.6 1 .5 1.6C8 10 8.3 9 8 8z" fill="#ffd23a"/></svg>';
-  const estrelas = nivel => { const b = BOTS[nivel] || BOTS.normal; return '<span class="estrelas">' + (b.fogo ? FOGO : '') + '★'.repeat(b.estrelas) + '<i>' + '★'.repeat(5 - b.estrelas) + '</i></span>'; };
+  const estrelas = nivel => { const b = BOTS[nivel] || BOTS.normal; return '<span class="estrelas">' + (b.fogo ? FOGO : '') + (b.coroa ? '<b class="coroa">♛</b>' : '') + '★'.repeat(b.estrelas) + '<i>' + '★'.repeat(5 - b.estrelas) + '</i></span>'; };
   const rostoBot = nivel => (BOTS[nivel] || BOTS.normal).svg;
   const nomeBot = nivel => (BOTS[nivel] || BOTS.normal).nome;
 

@@ -1,5 +1,7 @@
 // node testes/duelo.js nivelA nivelB partidas  -> mede o equilíbrio entre níveis
 const R = require('../regras.js'), IA = require('../ia.js');
+if (process.env.ESCALA) for (const v of Object.values(IA.NIVEIS)) v.tempo *= Number(process.env.ESCALA);
+if (process.env.SEMLMR) IA.NIVEIS.lenda.lmr = false;
 if (process.argv[5]) R.cfg.aperto = Number(process.argv[5]);
 (async () => {
   const [na, nb, qt] = [process.argv[2] || 'dificil', process.argv[3] || 'facil', Number(process.argv[4] || 6)];
