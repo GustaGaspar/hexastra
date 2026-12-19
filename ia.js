@@ -38,7 +38,7 @@
   // bichos que só andam deslizando no chão: sem saída livre ficam presos
   const RASTEJA = { S: true, F: true, E: true };
   // todos os pesos juntos: o treino (testes/afinar.js) mexe aqui
-  const P = { mao: MAO, preso: 0.5, solLivre: 2.5, perigo: PERIGO, livre: LIVRE, perto: 0.7, presa: 3, presaViz: 1.5 };
+  const P = { mao: MAO, preso: 0.5, solLivre: 2.5, perigo: PERIGO, livre: LIVRE, perto: 0.7, presa: 3, presaViz: 1.5, tatu: 0, tatuAtaque: 0 };
   W = P;
 
   // consegue deslizar para algum vizinho vazio?
@@ -55,8 +55,15 @@
       if (!e.vivo[c]) continue;
       for (const ks of e.sois[c]) {
         sois.push(ks, c);
-        let viz = 0;
-        for (let i = 0; i < 6; i++) if (e.cel.has(ks + VIZ[i])) viz++;
+        let viz = 0, tatu = false;
+        for (let i = 0; i < 6; i++) {
+          const pv = e.cel.get(ks + VIZ[i]);
+          if (!pv) continue;
+          viz++;
+          // Tatuzinho meu colado no Sol: pode tirar quem está cercando
+          if (pv.length === 1 && pv[0].t === 'R' && R.dono(e, pv[0]) === c) tatu = true;
+        }
+        if (tatu) f[c] += W.tatu * (viz >= 3 ? 2 : 1);
         f[c] -= W.perigo[viz] * (c === quemPensa ? 1 : ataque);
         const presa = art.has(ks) || R.topo(e, ks).t !== 'S' || !temSaida(e, ks);
         if (viz >= 4 || presa) f[c] -= W.presa + viz * W.presaViz;
@@ -73,6 +80,8 @@
       let perto = 9;
       for (let i = 0; i < sois.length; i += 2) if (sois[i + 1] !== c) { const d = distancia(k, sois[i]); if (d < perto) perto = d; }
       f[c] += Math.max(0, 4 - perto) * W.perto;
+      // Tatuzinho colado no Sol rival: pode jogar peças em volta dele
+      if (p.t === 'R' && perto === 1) f[c] += W.tatuAtaque;
     });
     return f;
   }

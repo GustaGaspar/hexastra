@@ -2132,6 +2132,7 @@
         if (!CONTA.carregou) { CONTA.carregou = true; acertarPendentes(); }
       });
     }
+    vigiarConta(u);
     mostrarConta();
   }
   function mostrarConta() {
@@ -2150,6 +2151,7 @@
     if (document.activeElement !== $('#ctNome')) $('#ctNome').value = p.nome;
     $('#ctLiga').textContent = ''; $('#ctLiga').appendChild(seloLiga(p.pontos));
     numerosPerfil($('#ctNums'), p);
+    $('#ctAdmin').classList.toggle('oculto-b', !ehAdmin());
   }
   async function abrirConta() {
     try { await abrirBanco(); } catch (err) { avisar('Sem conexão com o servidor.'); return; }
@@ -2174,13 +2176,14 @@
     if (!tok) { avisar('Não deu para entrar: sem token do Google.'); return; }
     await firebase.auth().signInWithCredential(firebase.auth.GoogleAuthProvider.credential(tok));
   }
-  $('#ctGoogle').addEventListener('click', async () => {
+  async function entrarGoogle() {
     try {
       if (APP_NATIVO) await entrarGoogleNativo();
       else await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());
     }
     catch (err) { if (err.code !== 'auth/popup-closed-by-user' && err.code !== 'auth/cancelled-popup-request') avisar('Não deu para entrar: ' + (err.code || err.message)); }
-  });
+  }
+  $('#ctGoogle').addEventListener('click', entrarGoogle);
   $('#ctSair').addEventListener('click', () => {
     firebase.auth().signOut();
     if (APP_NATIVO && loginNativoPronto) Capacitor.Plugins.SocialLogin.logout({ provider: 'google' }).catch(() => {});
@@ -2191,6 +2194,132 @@
     const n = limparNome($('#ctNome').value);
     if (n && CONTA.ref) { CONTA.ref.child('nome').set(n).catch(() => {}); $('#onApelido').value = n; }
   });
+
+  // ----- entrada obrigatória e banimento -----
+  // Sem conta não se joga nada. Banir bloqueia a conta e os aparelhos em que ela entrou.
+  const ADMIN_UID = 'nKQp8Hh0AThsFzpDE86p32W2xUG2';
+  const ehAdmin = () => !!CONTA.u && CONTA.u.uid === ADMIN_UID;
+  const BAN = { conta: false, aparelho: false, pronto: false };
+  let APARELHO = null, refBanConta = null;
+  // número do aparelho: no app é o do Android (fica igual se reinstalar); no navegador fica guardado nele
+  async function idAparelho() {
+    if (APARELHO) return APARELHO;
+    try {
+      const D = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Device;
+      if (D && APP_NATIVO) { const r = await D.getId(); if (r && r.identifier) APARELHO = 'a' + String(r.identifier).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60); }
+    } catch (err) { /* sem o plugin */ }
+    if (!APARELHO || APARELHO.length < 8) {
+      try { APARELHO = localStorage.getItem('hexastra.aparelho'); } catch (err) { APARELHO = null; }
+      if (!APARELHO || !/^[A-Za-z0-9_-]{8,64}$/.test(APARELHO)) {
+        APARELHO = 'w' + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+        try { localStorage.setItem('hexastra.aparelho', APARELHO); } catch (err) { /* sem armazenamento */ }
+      }
+    }
+    return APARELHO;
+  }
+  function portao(qual) {
+    for (const [id, v] of [['#ptEntrar', 'entrar'], ['#ptCarregando', 'carregando'], ['#ptSemRede', 'semrede'], ['#ptBanido', 'banido']]) $(id).classList.toggle('oculto-b', qual !== v);
+    $('#mPortao').classList.toggle('oculto', !qual);
+  }
+  function atualizarPortao() {
+    if (!CHAVE) return portao(null);
+    if (BAN.conta || BAN.aparelho) return portao('banido');
+    if (!BAN.pronto) return portao('carregando');
+    portao(CONTA.u ? null : 'entrar');
+  }
+  // aparelho banido entrando com outra conta: a conta nova também fica banida
+  function vigiarBan() {
+    if (!BAN.aparelho || !CONTA.u || BAN.conta) return;
+    const uid = CONTA.u.uid;
+    idAparelho().then(ap => db.ref('banidos/contas/' + uid).set({ t: firebase.database.ServerValue.TIMESTAMP, ap })).catch(() => {});
+  }
+  function vigiarConta(u) {
+    if (refBanConta) { refBanConta.off(); refBanConta = null; }
+    BAN.conta = false;
+    if (u) {
+      idAparelho().then(ap => { db.ref('aparelhos/' + u.uid + '/' + ap).set(firebase.database.ServerValue.TIMESTAMP).catch(() => {}); vigiarBan(); });
+      refBanConta = db.ref('banidos/contas/' + u.uid);
+      refBanConta.on('value', x => { BAN.conta = x.exists(); atualizarPortao(); });
+    }
+    atualizarPortao();
+  }
+  async function iniciarPortao() {
+    if (!CHAVE) return;
+    portao('carregando');
+    try { await abrirBanco(); await CONTA.pronta; }
+    catch (err) { portao('semrede'); return; }
+    const ap = await idAparelho();
+    db.ref('banidos/aparelhos/' + ap).on('value', x => { BAN.aparelho = x.exists(); vigiarBan(); atualizarPortao(); });
+    BAN.pronto = true;
+    atualizarPortao();
+  }
+  $('#ptGoogle').addEventListener('click', entrarGoogle);
+  $('#ptDeNovo').addEventListener('click', iniciarPortao);
+  $('#ptSair').addEventListener('click', () => {
+    firebase.auth().signOut();
+    if (APP_NATIVO && loginNativoPronto) Capacitor.Plugins.SocialLogin.logout({ provider: 'google' }).catch(() => {});
+  });
+
+  // ----- administrador (só a conta ADMIN_UID; as regras do banco conferem de novo) -----
+  async function banir(uid, nome) {
+    const aps = Object.keys((await db.ref('aparelhos/' + uid).once('value')).val() || {});
+    const up = { ['banidos/contas/' + uid]: { t: firebase.database.ServerValue.TIMESTAMP, nome: nome || '' } };
+    for (const a of aps) up['banidos/aparelhos/' + a] = uid;
+    await db.ref().update(up);
+    return aps.length;
+  }
+  async function desbanir(uid) {
+    const [todos, contas] = await Promise.all(['banidos/aparelhos', 'banidos/contas'].map(p => db.ref(p).once('value').then(x => x.val() || {})));
+    const up = { ['banidos/contas/' + uid]: null }, livres = new Set();
+    for (const [a, u] of Object.entries(todos)) if (u === uid) { up['banidos/aparelhos/' + a] = null; livres.add(a); }
+    // contas que ficaram banidas só por entrar num desses aparelhos também saem
+    for (const [c, b] of Object.entries(contas)) if (c !== uid && b && !b.nome && livres.has(b.ap)) up['banidos/contas/' + c] = null;
+    await db.ref().update(up);
+  }
+  // botão Banir/Desbanir (banir pede um segundo clique para confirmar)
+  async function botaoBan(b, uid, nome, depois) {
+    const pode = ehAdmin() && uid !== ADMIN_UID;
+    b.classList.toggle('oculto-b', !pode);
+    if (!pode) return;
+    let ban = false;
+    try { ban = (await db.ref('banidos/contas/' + uid).once('value')).exists(); } catch (err) { /* sem rede */ }
+    b.disabled = false; b.dataset.confirma = '';
+    b.textContent = ban ? 'Desbanir' : 'Banir conta e aparelhos';
+    b.onclick = async () => {
+      if (!ban && !b.dataset.confirma) { b.dataset.confirma = '1'; b.textContent = 'Confirmar ban?'; return; }
+      b.disabled = true;
+      try {
+        if (ban) { await desbanir(uid); avisar('Conta desbanida.'); }
+        else { const n = await banir(uid, nome); avisar('Conta banida (' + n + (n === 1 ? ' aparelho' : ' aparelhos') + ').'); }
+      } catch (err) { avisar('Não deu: ' + (err.code || err.message)); }
+      botaoBan(b, uid, nome, depois);
+      if (depois) depois();
+    };
+  }
+  async function abrirAdmin() {
+    if (!ehAdmin()) return;
+    abrir('#mAdmin');
+    const L = $('#admLista');
+    let us, aps, bans;
+    try { [us, aps, bans] = await Promise.all(['usuarios', 'aparelhos', 'banidos/contas'].map(p => db.ref(p).once('value').then(x => x.val() || {}))); }
+    catch (err) { L.textContent = 'Não deu para carregar.'; return; }
+    L.textContent = '';
+    for (const [uid, p] of Object.entries(us).sort((a, b) => (b[1].criado || 0) - (a[1].criado || 0))) {
+      const d = document.createElement('div'), nm = document.createElement('b'), info = document.createElement('small');
+      d.className = 'adm';
+      nm.textContent = p.nome || 'Jogador'; nm.style.cursor = 'pointer'; nm.onclick = () => abrirPerfil(uid, p);
+      const n = Object.keys(aps[uid] || {}).length;
+      info.textContent = (p.criado ? new Date(p.criado).toLocaleDateString() + ' · ' : '') + n + (n === 1 ? ' aparelho' : ' aparelhos');
+      d.append(nm, info);
+      if (bans[uid]) { const x = document.createElement('small'); x.className = 'ban'; x.textContent = 'banido'; d.append(x); }
+      if (uid !== ADMIN_UID) { const bt = document.createElement('button'); d.append(bt); botaoBan(bt, uid, p.nome, abrirAdmin); }
+      L.append(d);
+    }
+  }
+  $('#ctAdmin').addEventListener('click', abrirAdmin);
+  $('#admFechar').addEventListener('click', () => fechar('#mAdmin'));
+  iniciarPortao();
+
   // resultado de partida contra o computador (1 contra 1) ou online
   function contarPartida(meu, fim) {
     if (!CONTA.ref || meu === null || cfg.modo === 'replay' || (!online() && estado.n !== 2)) return;
@@ -2544,6 +2673,7 @@
     $('#pfLiga').textContent = ''; $('#pfLiga').appendChild(seloLiga(p.pontos));
     numerosPerfil($('#pfNums'), p);
     abrir('#mPerfil');
+    botaoBan($('#pfBanir'), uid, p.nome || 'Jogador');
     mostrarHist($('#pfHist'), uid);
   }
   $('#pfFechar').addEventListener('click', () => fechar('#mPerfil'));

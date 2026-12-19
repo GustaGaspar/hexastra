@@ -1,9 +1,14 @@
 // Gera as regras do Realtime Database para usuarios e duelos (partida rápida).
 // Rodar: node banco/regras-banco.js  -> escreve banco/regras-linha.txt
-// Colar a linha no console do Firebase (Realtime Database > Regras), dentro de "rules", no lugar de usuarios e duelos.
+// Colar a linha no console do Firebase (Realtime Database > Regras), dentro de "rules", no lugar de banidos, aparelhos, usuarios, duelos, hist e aovivo.
+// Nas regras só do console (fila, salas, partidas), a escrita exige conta não banida.
 // As outras regras (fila, salas, partidas) ficam só no console.
 
-const dono = "auth != null && auth.uid === $uid";
+// conta banida não escreve nada
+const NB = "!root.child('banidos').child('contas').child(auth.uid).exists()";
+const dono = "auth != null && auth.uid === $uid && " + NB;
+// conta de administrador (Kirito): bane e desbane
+const ADMIN = "auth != null && auth.uid === 'nKQp8Hh0AThsFzpDE86p32W2xUG2'";
 const num = { ".write": dono, ".validate": "newData.isNumber()" };
 // pontos: só mudam com os dois registros do duelo batendo
 const C = "data.parent().child('aberta').val()";
@@ -45,10 +50,18 @@ const hist = { '$uid': { '.read': true, '.indexOn': ['t'], '$h': {
   adv: str(80), modo: str(12), rep: { '.validate': "newData.isString() && newData.val().length <= 3000" },
   pts: { '.validate': 'newData.isNumber()' }, anulada: { '.validate': 'newData.isBoolean()' }, '$outro': { '.validate': false } } } };
 // partidas ao vivo (como salas: aberto, quem criou grava e apaga)
-const aovivo = { '.read': true, '.indexOn': ['t'], '$c': { '.write': true,
+const aovivo = { '.read': true, '.indexOn': ['t'], '$c': { '.write': 'auth != null && ' + NB,
   '.validate': "$c.matches(/^[A-Z0-9]{5}$/) && newData.hasChildren(['nome', 'jogo', 'nomes', 't'])",
   nome: str(24), jogo: { '.validate': "newData.isString() && newData.val().matches(/^(duelo|duplas|todos)$/)" }, nomes: str(80),
   t: { '.validate': 'newData.isNumber() && newData.val() <= now' }, '$outro': { '.validate': false } } };
-const linha = '"usuarios": ' + JSON.stringify(usuarios) + ', "duelos": ' + JSON.stringify(duelos) + ', "hist": ' + JSON.stringify(hist) + ', "aovivo": ' + JSON.stringify(aovivo) + ',';
+// banidos: contas e aparelhos. A própria conta pode se marcar banida se entrou num aparelho banido.
+const AP = '/^[A-Za-z0-9_-]{8,64}$/';
+const banidos = { '.read': true,
+  contas: { '$uid': { '.write': ADMIN + " || (auth != null && auth.uid === $uid && !data.exists() && newData.child('ap').isString() && root.child('banidos').child('aparelhos').child(newData.child('ap').val()).exists())",
+    '.validate': "newData.hasChildren(['t'])" } },
+  aparelhos: { '$ap': { '.write': ADMIN, '.validate': '$ap.matches(' + AP + ') && newData.isString()' } } };
+// aparelhos em que cada conta entrou (só o administrador lê)
+const aparelhos = { '.read': ADMIN, '$uid': { '$ap': { '.write': 'auth != null && auth.uid === $uid', '.validate': '$ap.matches(' + AP + ') && newData.isNumber()' } } };
+const linha = '"banidos": ' + JSON.stringify(banidos) + ', "aparelhos": ' + JSON.stringify(aparelhos) + ', "usuarios": ' + JSON.stringify(usuarios) + ', "duelos": ' + JSON.stringify(duelos) + ', "hist": ' + JSON.stringify(hist) + ', "aovivo": ' + JSON.stringify(aovivo) + ',';
 require('fs').writeFileSync(__dirname + '/regras-linha.txt', linha);
 console.log(linha.length, pontos.length, g.length);
