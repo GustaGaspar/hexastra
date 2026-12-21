@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Hexastra: duelo de bichos sem tabuleiro</title>
+<title>Hexastra by DreamCode: duelo de bichos sem tabuleiro</title>
 <meta name="description" content="Jogo de estratégia grátis no navegador: cerque a Rainha rival pelos 6 lados. Contra o computador, na mesma tela ou online com amigos.">
 <meta name="theme-color" content="#05060f">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Hexastra: duelo de bichos sem tabuleiro">
+<meta property="og:title" content="Hexastra by DreamCode: duelo de bichos sem tabuleiro">
 <meta property="og:description" content="Cerque a Rainha rival pelos 6 lados. Jogue grátis no navegador, contra o computador ou com amigos.">
 <meta property="og:image" content="https://gustagaspar.github.io/hexastra/previa.jpg">
 <meta property="og:url" content="https://gustagaspar.github.io/hexastra/">
@@ -40,6 +40,7 @@
   #topo > * { pointer-events: auto; }
   .marca { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .38em; font-size: 14px; padding: 9px 4px; text-shadow: 0 2px 12px #000; }
   .marca svg { width: 20px; height: 20px; color: var(--a); }
+  .marca small { margin-left: 10px; font-size: 10px; font-weight: 400; letter-spacing: .14em; color: var(--txt2); }
   #vez { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); text-align: center; pointer-events: none; width: max-content; max-width: 60vw; }
   #vez .pilula { display: inline-flex; align-items: center; gap: 10px; padding: 8px 18px; border-radius: 999px; font-weight: 600; font-size: 15px;
     transition: border-color .4s; border-color: color-mix(in srgb, var(--cor) 55%, transparent); }
@@ -298,6 +299,7 @@
   .modal.oculto .caixa { transform: translateY(14px) scale(.98); }
   .logo { font-size: 30px; font-weight: 300; letter-spacing: .5em; margin: 0 -0.5em 6px 0; text-align: center; }
   .logo b { font-weight: 600; color: var(--a); }
+  .logo small { display: block; margin-top: 6px; font-size: 11px; font-weight: 400; letter-spacing: .32em; color: var(--txt2); }
   .sub { text-align: center; color: var(--txt2); margin: 0 0 22px; font-size: 14px; line-height: 1.5; }
   .grupo { margin: 14px 0; transition: opacity .25s; }
   .grupo.off { opacity: .3; pointer-events: none; }
@@ -524,7 +526,7 @@
     .tr-valores { grid-template-columns: 1fr; }
   }
 </style>
-<script src="i18n.js?v=65"></script>
+<script src="i18n.js?v=66"></script>
 </head>
 <body data-vez="0">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -537,7 +539,7 @@
 <canvas id="cena" tabindex="-1"></canvas>
 
 <header id="topo">
-  <div class="marca"><svg><use href="#i-hex"/></svg><span>HEXASTRA</span></div>
+  <div class="marca"><svg><use href="#i-hex"/></svg><span>HEXASTRA<small>by DreamCode</small></span></div>
   <div id="vez"><div class="pilula vidro"><i class="ponto"></i><span id="vezNome">Hexastra</span><span id="vezTempo"></span></div><div id="vezDica"></div><div id="confirmar" class="escondido"><button id="bVoltarJogada">Voltar</button></div></div>
   <nav class="acoes vidro">
     <button id="bDesfazer" title="Desfazer a última jogada (Ctrl+Z)" disabled>Desfazer</button>
@@ -561,7 +563,7 @@
 
 <div class="modal" id="mInicio">
   <div class="caixa vidro menu-caixa" data-tela="modo">
-    <div class="logo">HEX<b>ASTRA</b></div>
+    <div class="logo">HEX<b>ASTRA</b><small>by DreamCode</small></div>
     <p class="sub" data-preencher>Um duelo de bichos, sem tabuleiro.<br>Cerque {o:S} {S} rival pelos 6 lados.</p>
     <div class="grupo oculto-b" id="retomarBox"><label>Partida online em andamento</label>
       <div class="linhaB" style="margin-top:0"><button class="primario" id="bRetomar">Voltar para a partida</button><button id="bDescartar">Descartar</button></div></div>
@@ -715,7 +717,7 @@
 
 <div class="modal" id="mPortao">
   <div class="caixa vidro conta portao">
-    <div class="logo">HEXA<b>STRA</b></div>
+    <div class="logo">HEX<b>ASTRA</b><small>by DreamCode</small></div>
     <div id="ptEntrar">
       <p class="sub">Para jogar, entre com a sua conta Google. Assim suas partidas, pontos e histórico ficam guardados.</p>
       <button class="primario" id="ptGoogle">Entrar com Google</button>
@@ -800,15 +802,15 @@
 
 <div id="semGL">Seu navegador não conseguiu iniciar o 3D (WebGL).<br>Tente abrir no Chrome, Edge ou Opera atualizado.</div>
 
-<script src="config.js?v=65"></script>
+<script src="config.js?v=66"></script>
 <script>document.getElementById('bLingua').textContent = window.I18N && I18N.lang === 'en' ? 'PT' : 'EN';</script>
-<script src="lib/three.min.js?v=65"></script>
-<script src="desenhos.js?v=65"></script>
-<script src="fundos.js?v=65"></script>
-<script src="sons.js?v=65"></script>
-<script src="regras.js?v=65"></script>
-<script src="ia.js?v=65"></script>
-<script src="treino.js?v=65"></script>
-<script src="jogo.js?v=65"></script>
+<script src="lib/three.min.js?v=66"></script>
+<script src="desenhos.js?v=66"></script>
+<script src="fundos.js?v=66"></script>
+<script src="sons.js?v=66"></script>
+<script src="regras.js?v=66"></script>
+<script src="ia.js?v=66"></script>
+<script src="treino.js?v=66"></script>
+<script src="jogo.js?v=66"></script>
 </body>
 </html>

@@ -38,7 +38,7 @@
   // ================== frases exatas ==================
   const FRASES = {
     // ----- página e menu -----
-    'Hexastra: duelo de bichos sem tabuleiro': 'Hexastra: a bug duel with no board',
+    'Hexastra by DreamCode: duelo de bichos sem tabuleiro': 'Hexastra by DreamCode: a bug duel with no board',
     'Desfazer': 'Undo',
     'Desfazer a última jogada (Ctrl+Z)': 'Undo the last move (Ctrl+Z)',
     'Regras': 'Rules',
