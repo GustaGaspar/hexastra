@@ -250,15 +250,16 @@
   }
 
   // Recebe uma CÓPIA do estado (a busca mexe nele) e devolve a ação escolhida
-  async function escolher(e, nivel, vistas) {
+  async function escolher(e, nivel, vistas, tempoMax) {
     const cfg = NIVEIS[nivel] || NIVEIS.normal;
     const minha = ++geracao, eu = e.vez, multi = e.n > 2;
     quemPensa = eu; ataque = cfg.ataque || 1; lmr = cfg.lmr !== false; W = cfg.pesos || P;
     const lista = R.acoes(e);
     if (lista.length <= 1) return lista[0] || null;
     ordenar(e, lista);
-    prazo = agora() + cfg.tempo; estourou = false; nos = 0;
-    let escolhida = lista[0], fatia = agora();
+    const t0 = agora(), tempo = tempoMax ? Math.min(tempoMax, cfg.tempo) : cfg.tempo;
+    prazo = t0 + tempo; estourou = false; nos = 0;
+    let escolhida = lista[0], fatia = agora(), igual = 0;
     const profMax = multi ? cfg.profN : cfg.prof;
     for (let prof = 1; prof <= profMax && !estourou; prof++) {
       const margem = prof === profMax ? cfg.ruido : 0;
@@ -288,9 +289,21 @@
           fatia = agora();
         }
       }
-      if (melhorA) escolhida = melhorA;
+      if (melhorA) { igual = melhorA === escolhida ? igual + 1 : 0; escolhida = melhorA; }
       if (!estourou) profFeita = prof;
       if (alfa >= VIT) break;
+      // parar cedo quando a escolha já está clara
+      if (!estourou && prof >= 2) {
+        const gasto = agora() - t0;
+        // só uma jogada não perde: não adianta pensar mais
+        let salvam = 0;
+        notas.forEach(v => { if (v > -VIT / 2) salvam++; });
+        if (salvam <= 1) break;
+        // a próxima profundidade demora bem mais: se já passou da metade do tempo, não termina
+        if (gasto > tempo * 0.5) break;
+        // a mesma jogada venceu 3 profundidades seguidas
+        if (prof >= 4 && igual >= 2 && gasto > tempo * 0.2) break;
+      }
       lista.sort((x, y) => (notas.has(y) ? notas.get(y) : -Infinity) - (notas.has(x) ? notas.get(x) : -Infinity));
     }
     return escolhida;

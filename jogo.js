@@ -1504,6 +1504,11 @@
     // sem Worker (navegador antigo ou erro): pensa aqui mesmo
     return IA.escolher(e, nivel, vistas);
   }
+  // na vez do jogador contra o computador: a IA já começa a pensar na resposta
+  function adiantarIA() {
+    if (!trabalhador || cfg.modo !== 'cpu' || estado.n !== 2 || online() || estado.fim !== null) return;
+    trabalhador.postMessage({ adiantar: true, estado: R.clonar(estado), nivel: cfg.nivel, vistas });
+  }
 
   async function proximoTurno() {
     const id = partida;
@@ -1581,6 +1586,7 @@
     // aviso de que chegou a sua vez (contra o computador ou online)
     if (estado.jogada > 0 && cfg.modo !== '2p') som('vez');
     if (obrigaSol()) selecionarMao('S');
+    adiantarIA();
   }
 
   // ---------- replay: tocar, pausar, avançar e voltar ----------
