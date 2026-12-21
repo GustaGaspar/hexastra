@@ -1191,6 +1191,8 @@
     }
   });
 
+  // nome do jogo trocado no config.js (nome.js) depois da tradução
+  const nomeJogo = s => (typeof raiz.trocarNomeJogo === 'function' ? raiz.trocarNomeJogo(s) : s);
   // janelas do navegador e compartilhar
   for (const f of ['alert', 'confirm', 'prompt']) {
     const orig = raiz[f];
@@ -1198,7 +1200,7 @@
   }
   if (navigator.share) {
     const share = navigator.share.bind(navigator);
-    try { navigator.share = d => share(d ? Object.assign({}, d, { title: tr(d.title), text: tr(d.text) }) : d); } catch (err) { /* só leitura */ }
+    try { navigator.share = d => share(d ? Object.assign({}, d, { title: nomeJogo(tr(d.title)), text: nomeJogo(tr(d.text)) }) : d); } catch (err) { /* só leitura */ }
   }
 
   function iniciar() {

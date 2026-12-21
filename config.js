@@ -1,4 +1,4 @@
-// ================== HEXASTRA - NOMES DAS PEÇAS ==================
+// ================== HEXASTRA - NOME DO JOGO E NOMES DAS PEÇAS ==================
 // Edite os nomes, salve este arquivo e recarregue o jogo (F5).
 //
 // nome      -> nome da peça no jogo
@@ -10,6 +10,12 @@
 // Não apague as aspas ' ' nem as vírgulas.
 
 window.HEXASTRA_CONFIG = {
+  // ================== NOME DO JOGO ==================
+  // nome       -> nome que aparece no título da aba, nos logos e nos textos do jogo
+  // assinatura -> texto pequeno embaixo do logo ('' para não mostrar)
+  // logoCorte  -> quantas letras do começo do logo ficam brancas; o resto fica colorido
+  jogo: { nome: 'Hexastra', assinatura: 'by DreamCode', logoCorte: 3 },
+
   pecas: {
     // Peça principal: anda 1 espaço. Se for cercada pelos 6 lados, o dono perde.
     S: { nome: 'Abelha-rainha', plural: 'Abelhas-rainhas', feminino: true },
