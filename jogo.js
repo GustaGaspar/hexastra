@@ -86,15 +86,15 @@
 
   // ---------- renderizador e cena ----------
   const canvas = $('#cena');
-  // modo leve: sombra simples, sem enfeites e 30 quadros (já vem ligado no celular)
+  // modo leve: sem sombra, sem enfeites e 30 quadros (já vem ligado no celular)
   let leve = matchMedia('(pointer: coarse)').matches;
   try { const v = localStorage.getItem('hexastra.leve'); if (v !== null) leve = v === '1'; } catch (err) { /* sem armazenamento */ }
   let render;
   try { render = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (err) { console.error(err); $('#semGL').style.display = 'flex'; return; }
   render.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  render.shadowMap.enabled = true;
-  render.shadowMap.type = leve ? T.PCFShadowMap : T.PCFSoftShadowMap;
+  render.shadowMap.enabled = !leve;
+  render.shadowMap.type = T.PCFSoftShadowMap;
   render.toneMapping = T.ACESFilmicToneMapping;
   render.toneMappingExposure = 1.1;
   const cena = new T.Scene();
@@ -173,8 +173,8 @@
   const hemi = new T.HemisphereLight(0xa9bcff, 0x15122b, 1.15);
   cena.add(hemi);
   const luzSol = new T.DirectionalLight(0xfff1dc, 2.5);
-  luzSol.castShadow = true;
-  luzSol.shadow.mapSize.setScalar(leve ? 1024 : 2048);
+  luzSol.castShadow = !leve;
+  luzSol.shadow.mapSize.setScalar(2048);
   Object.assign(luzSol.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 80 });
   luzSol.shadow.bias = -0.0004; luzSol.shadow.normalBias = 0.03; luzSol.shadow.radius = 4;
   cena.add(luzSol, luzSol.target);
@@ -575,8 +575,8 @@
   document.body.classList.toggle('leve', leve);
   function aplicarLeve() {
     document.body.classList.toggle('leve', leve);
-    render.shadowMap.type = leve ? T.PCFShadowMap : T.PCFSoftShadowMap;
-    luzSol.shadow.mapSize.setScalar(leve ? 1024 : 2048);
+    render.shadowMap.enabled = !leve;
+    luzSol.castShadow = !leve;
     if (luzSol.shadow.map) { luzSol.shadow.map.dispose(); luzSol.shadow.map = null; }
     FUNDO.leve(leve);
     // os materiais precisam ser refeitos para trocar o tipo de sombra
