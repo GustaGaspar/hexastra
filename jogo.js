@@ -86,11 +86,11 @@
 
   // ---------- renderizador e cena ----------
   const canvas = $('#cena');
-  // modo leve: sombra simples, sem suavização, sem enfeites e 30 quadros (já vem ligado no celular)
+  // modo leve: sombra simples, sem enfeites e 30 quadros (já vem ligado no celular)
   let leve = matchMedia('(pointer: coarse)').matches;
   try { const v = localStorage.getItem('hexastra.leve'); if (v !== null) leve = v === '1'; } catch (err) { /* sem armazenamento */ }
   let render;
-  try { render = new T.WebGLRenderer({ canvas, antialias: !leve, powerPreference: 'high-performance' }); }
+  try { render = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (err) { console.error(err); $('#semGL').style.display = 'flex'; return; }
   render.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   render.shadowMap.enabled = true;
