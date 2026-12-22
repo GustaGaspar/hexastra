@@ -3108,11 +3108,12 @@
     try {
       const todos = (await db.ref('fila').once('value')).val() || {}, eu = CONTA.u.uid, meu = todos[eu];
       if (sessao !== FILA.sessao || !meu || meu.par) return;
-      const agora = Date.now() + (ON.offset || 0), folga = 150 + 15 * seg;
+      const folga = 150 + 15 * seg;
       // só quem chegou depois escolhe (evita os dois se escolherem ao mesmo tempo)
       const cand = Object.keys(todos).filter(id => {
         const x = todos[id];
-        return id !== eu && x && !x.par && agora - x.t < 120000 && Math.abs((x.pontos || 1000) - meu.pontos) <= folga && (x.t < meu.t || (x.t === meu.t && id < eu));
+        // sem limite de tempo: quem saiu já some sozinho (onDisconnect); quem não responder cai no prazo de 20s da sala
+        return id !== eu && x && !x.par && Math.abs((x.pontos || 1000) - meu.pontos) <= folga && (x.t < meu.t || (x.t === meu.t && id < eu));
       }).sort((a, b) => Math.abs(todos[a].pontos - meu.pontos) - Math.abs(todos[b].pontos - meu.pontos));
       if (!cand.length) return;
       // tranca a minha vaga antes de chamar o outro
