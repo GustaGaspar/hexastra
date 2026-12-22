@@ -169,6 +169,7 @@
       for (let i = 0; i < n; i++) {
         const a = r() * TAU, d = rMin + Math.sqrt(r()) * (rMax - rMin), s = tam[0] + r() * (tam[1] - tam[0]);
         const m = new T.Mesh(geo, mats[i % mats.length]);
+        m.userData.enfeite = true;
         m.position.set(Math.cos(a) * d, y || 0.006 + i * 0.0001, Math.sin(a) * d);
         m.rotation.y = r() * TAU; m.scale.setScalar(s); m.receiveShadow = true;
         grupo.add(m);
@@ -229,8 +230,9 @@
         const g = new T.Group(), grama = repetir(texGrama(), 16);
         g.add(plano(72, grama, { color: 0x7090b0, roughness: 0.95 }));
         const vg = vagalumes(14);
+        vg.userData.enfeite = true;
         g.add(vg);
-        g.userData.anim = vg.userData.anim;
+        g.userData.anim = t => { if (vg.visible) vg.userData.anim(t); };
         return g;
       }
     };
@@ -252,7 +254,7 @@
         luz: [0x8fa8ff, 0x101a30, 1.0, 0xc8d6ff, 1.9, 0x4060ff, 0.6], expo: 1.05, grade: 0x8fb0ff }
     };
 
-    let atual = null, texCeu = null;
+    let atual = null, texCeu = null, leve = false;
     const estrelas = ceuGrupo.children.filter(o => o.isPoints), nuvens = ceuGrupo.children.filter(o => o.isSprite);
     const opNuvem = nuvens.map(o => o.material.opacity);
     function aplicar(id) {
@@ -263,7 +265,7 @@
       ceuMalha.material.needsUpdate = true;
       estrelas.forEach(o => { o.visible = !!c.estrelas; });
       nuvens.forEach((o, i) => {
-        o.visible = !!c.nuvens;
+        o.visible = !!c.nuvens && !leve;
         if (c.nuvens) { o.material.color.setHex(c.nuvens[i % c.nuvens.length]); o.material.opacity = c.nuvemOp || opNuvem[i]; }
       });
       // a mesa de vidro só aparece nos cenários de céu aberto
@@ -273,6 +275,7 @@
       if (MONTAR[id]) {
         if (!montados[id]) { montados[id] = MONTAR[id](); cena.add(montados[id]); }
         montados[id].visible = true;
+        montados[id].traverse(o => { if (o.userData.enfeite) o.visible = !leve; });
       }
       vinheta.visible = c.borda !== undefined;
       if (vinheta.visible) vinheta.material.color.setHex(c.borda);
@@ -288,7 +291,9 @@
       const m = montados[atual];
       if (m && m.userData.anim) m.userData.anim(t);
     }
-    return { aplicar, anim, get atual() { return atual; }, get corGrade() { return CFG[atual].grade; } };
+    // modo leve: tira nuvens de cor do céu, flores, folhas e vagalumes
+    function definirLeve(v) { leve = v; if (atual) aplicar(atual); }
+    return { aplicar, anim, leve: definirLeve, get atual() { return atual; }, get corGrade() { return CFG[atual].grade; } };
   }
 
   raiz.Fundos = { TEMAS, criar };

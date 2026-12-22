@@ -86,15 +86,15 @@
 
   // ---------- renderizador e cena ----------
   const canvas = $('#cena');
-  // modo leve: sem sombra, sem suavização, resolução 1x e 30 quadros (já vem ligado no celular)
+  // modo leve: sombra simples, sem suavização, sem enfeites e 30 quadros (já vem ligado no celular)
   let leve = matchMedia('(pointer: coarse)').matches;
   try { const v = localStorage.getItem('hexastra.leve'); if (v !== null) leve = v === '1'; } catch (err) { /* sem armazenamento */ }
   let render;
   try { render = new T.WebGLRenderer({ canvas, antialias: !leve, powerPreference: 'high-performance' }); }
   catch (err) { console.error(err); $('#semGL').style.display = 'flex'; return; }
-  render.setPixelRatio(leve ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-  render.shadowMap.enabled = !leve;
-  render.shadowMap.type = T.PCFSoftShadowMap;
+  render.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  render.shadowMap.enabled = true;
+  render.shadowMap.type = leve ? T.PCFShadowMap : T.PCFSoftShadowMap;
   render.toneMapping = T.ACESFilmicToneMapping;
   render.toneMappingExposure = 1.1;
   const cena = new T.Scene();
@@ -173,8 +173,8 @@
   const hemi = new T.HemisphereLight(0xa9bcff, 0x15122b, 1.15);
   cena.add(hemi);
   const luzSol = new T.DirectionalLight(0xfff1dc, 2.5);
-  luzSol.castShadow = !leve;
-  luzSol.shadow.mapSize.set(2048, 2048);
+  luzSol.castShadow = true;
+  luzSol.shadow.mapSize.setScalar(leve ? 1024 : 2048);
   Object.assign(luzSol.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 80 });
   luzSol.shadow.bias = -0.0004; luzSol.shadow.normalBias = 0.03; luzSol.shadow.radius = 4;
   cena.add(luzSol, luzSol.target);
@@ -186,6 +186,7 @@
   let fundoSalvo = 'espaco';
   try { fundoSalvo = localStorage.getItem('hexastra.fundo') || 'espaco'; } catch (err) { /* sem armazenamento */ }
   FUNDO.aplicar(fundoSalvo);
+  FUNDO.leve(leve);
 
   // ---------- geometrias e materiais ----------
   const GEO = {};
@@ -574,10 +575,11 @@
   document.body.classList.toggle('leve', leve);
   function aplicarLeve() {
     document.body.classList.toggle('leve', leve);
-    render.setPixelRatio(leve ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-    render.shadowMap.enabled = !leve;
-    luzSol.castShadow = !leve;
-    // os materiais precisam ser refeitos para ligar ou desligar a sombra
+    render.shadowMap.type = leve ? T.PCFShadowMap : T.PCFSoftShadowMap;
+    luzSol.shadow.mapSize.setScalar(leve ? 1024 : 2048);
+    if (luzSol.shadow.map) { luzSol.shadow.map.dispose(); luzSol.shadow.map = null; }
+    FUNDO.leve(leve);
+    // os materiais precisam ser refeitos para trocar o tipo de sombra
     cena.traverse(o => { if (o.material) o.material.needsUpdate = true; });
     redimensionar();
   }
