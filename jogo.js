@@ -571,7 +571,9 @@
   }
   window.addEventListener('resize', redimensionar);
   redimensionar();
+  document.body.classList.toggle('leve', leve);
   function aplicarLeve() {
+    document.body.classList.toggle('leve', leve);
     render.setPixelRatio(leve ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     render.shadowMap.enabled = !leve;
     luzSol.castShadow = !leve;
