@@ -86,11 +86,14 @@
 
   // ---------- renderizador e cena ----------
   const canvas = $('#cena');
+  // modo leve: sem sombra, sem suavização, resolução 1x e 30 quadros (já vem ligado no celular)
+  let leve = matchMedia('(pointer: coarse)').matches;
+  try { const v = localStorage.getItem('hexastra.leve'); if (v !== null) leve = v === '1'; } catch (err) { /* sem armazenamento */ }
   let render;
-  try { render = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
+  try { render = new T.WebGLRenderer({ canvas, antialias: !leve, powerPreference: 'high-performance' }); }
   catch (err) { console.error(err); $('#semGL').style.display = 'flex'; return; }
-  render.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  render.shadowMap.enabled = true;
+  render.setPixelRatio(leve ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  render.shadowMap.enabled = !leve;
   render.shadowMap.type = T.PCFSoftShadowMap;
   render.toneMapping = T.ACESFilmicToneMapping;
   render.toneMappingExposure = 1.1;
@@ -170,7 +173,7 @@
   const hemi = new T.HemisphereLight(0xa9bcff, 0x15122b, 1.15);
   cena.add(hemi);
   const luzSol = new T.DirectionalLight(0xfff1dc, 2.5);
-  luzSol.castShadow = true;
+  luzSol.castShadow = !leve;
   luzSol.shadow.mapSize.set(2048, 2048);
   Object.assign(luzSol.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 80 });
   luzSol.shadow.bias = -0.0004; luzSol.shadow.normalBias = 0.03; luzSol.shadow.radius = 4;
@@ -568,6 +571,14 @@
   }
   window.addEventListener('resize', redimensionar);
   redimensionar();
+  function aplicarLeve() {
+    render.setPixelRatio(leve ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    render.shadowMap.enabled = !leve;
+    luzSol.castShadow = !leve;
+    // os materiais precisam ser refeitos para ligar ou desligar a sombra
+    cena.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+    redimensionar();
+  }
 
   // ---------- marcadores de destino ----------
   const grupoMarc = new T.Group();
@@ -1985,6 +1996,13 @@
     rotuloSom(); som('sel');
   });
   rotuloSom();
+  const rotuloLeve = () => { $('#bLeve').textContent = leve ? 'Gráficos: leve' : 'Gráficos: normal'; };
+  $('#bLeve').addEventListener('click', () => {
+    leve = !leve;
+    try { localStorage.setItem('hexastra.leve', leve ? '1' : '0'); } catch (err) { /* sem armazenamento */ }
+    aplicarLeve(); rotuloLeve(); som('sel');
+  });
+  rotuloLeve();
   // troca de cenário com a tela escurecendo rapidinho (sem corte seco)
   let trocandoFundo = false;
   function trocarFundo(id) {
@@ -3911,6 +3929,7 @@
   let ultimo = null, tempo = 0;
   function quadro(agora) {
     requestAnimationFrame(quadro);
+    if (leve && ultimo !== null && agora - ultimo < 30) return;
     // dt nunca negativo: o relógio do 1º quadro pode vir antes do carregamento
     const dt = ultimo === null ? 0 : limitar((agora - ultimo) / 1000, 0, 0.05);
     ultimo = agora; tempo += dt;
