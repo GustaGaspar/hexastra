@@ -2852,7 +2852,9 @@
     REV.feito = true; botaoRevanche();
     const codigo = novoCodigo();
     enviar({ t: 'revancheVai', codigo });
-    setTimeout(() => { fechar('#mFim'); abrir('#mInicio'); sairOnline(); criarSala({ codigo }); }, 400);
+    // revanche: troca os lados (quem foi branco vai de preto)
+    const lado = ON.lado === 0 ? 1 : 0;
+    setTimeout(() => { fechar('#mFim'); abrir('#mInicio'); sairOnline(); criarSala({ codigo, lado }); }, 400);
   }
   $('#bRevanche').addEventListener('click', () => { som('sel'); pedirRevanche(); });
 
@@ -3127,7 +3129,7 @@
       if (!r.committed) { FILA.ref.child('par').set(null).catch(() => {}); return; }
       sairFila();
       som('entrou');
-      criarSala({ codigo });
+      criarSala({ codigo, lado: Math.random() < 0.5 ? 0 : 1 });
     } catch (err) { /* tenta de novo no próximo giro */ }
     finally { FILA.ocupado = false; }
   }
@@ -3732,7 +3734,7 @@
     if (rap) {
       // partida rápida (vale pontos): duelo, peças oficiais com expansões, 10 min, fora da lista de salas
       ON.rapida = true; ON.jogo = 'duelo'; ON.lados = 2; ON.vagas = 2; ON.tempo = 10; ON.pecas = 'oficiais';
-      ON.jogadores = [ON.id, null]; ON.refSala = null; ON.dadosSala = null;
+      ON.lado = rap.lado === 1 ? 1 : 0; ON.jogadores = ON.lado ? [null, ON.id] : [ON.id, null]; ON.refSala = null; ON.dadosSala = null;
       ON.pronta = () => {
         clearTimeout(ON.prazo);
         statusOnline('Esperando o adversário entrar…');
@@ -3754,7 +3756,7 @@
     ouvir(ON.ref.child('espera'), 'child_removed', snap => {
       if (ON.jogando || sessao !== ON.sessao) return;
       const i = ON.jogadores.indexOf(snap.key);
-      if (i > 0) { ON.jogadores[i] = null; delete ON.prontos[snap.key]; atualizarEspera(); }
+      if (i >= 0 && snap.key !== ON.id) { ON.jogadores[i] = null; delete ON.prontos[snap.key]; atualizarEspera(); }
     });
   }
   async function entrarSala(codigo, senha, rap) {
