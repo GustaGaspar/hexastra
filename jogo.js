@@ -3729,8 +3729,8 @@
       desenharSala();
     };
     if (rap) {
-      // partida rápida: duelo, todas as peças, 10 min, fora da lista de salas
-      ON.rapida = true; ON.jogo = 'duelo'; ON.lados = 2; ON.vagas = 2; ON.tempo = 10; ON.pecas = 'todas';
+      // partida rápida (vale pontos): duelo, peças oficiais com expansões, 10 min, fora da lista de salas
+      ON.rapida = true; ON.jogo = 'duelo'; ON.lados = 2; ON.vagas = 2; ON.tempo = 10; ON.pecas = 'oficiais';
       ON.jogadores = [ON.id, null]; ON.refSala = null; ON.dadosSala = null;
       ON.pronta = () => {
         clearTimeout(ON.prazo);
