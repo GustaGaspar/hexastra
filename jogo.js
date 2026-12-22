@@ -86,9 +86,11 @@
 
   // ---------- renderizador e cena ----------
   const canvas = $('#cena');
-  // modo leve: sem sombra, sem enfeites e 30 quadros (já vem ligado no celular)
-  let leve = matchMedia('(pointer: coarse)').matches;
-  try { const v = localStorage.getItem('hexastra.leve'); if (v !== null) leve = v === '1'; } catch (err) { /* sem armazenamento */ }
+  // gráficos: leve (celular: sem sombra e sem enfeites), normal, lindo (PC: brilho, reflexo e sombra fina)
+  const GRAFICOS = ['leve', 'normal', 'lindo'];
+  let graf = matchMedia('(pointer: coarse)').matches ? 'leve' : 'lindo';
+  try { const v = localStorage.getItem('hexastra.graficos'); if (GRAFICOS.includes(v)) graf = v; } catch (err) { /* sem armazenamento */ }
+  let leve = graf === 'leve';
   let render;
   try { render = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
   catch (err) { console.error(err); $('#semGL').style.display = 'flex'; return; }
@@ -174,7 +176,7 @@
   cena.add(hemi);
   const luzSol = new T.DirectionalLight(0xfff1dc, 2.5);
   luzSol.castShadow = !leve;
-  luzSol.shadow.mapSize.setScalar(2048);
+  luzSol.shadow.mapSize.setScalar(graf === 'lindo' ? 4096 : 2048);
   Object.assign(luzSol.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 80 });
   luzSol.shadow.bias = -0.0004; luzSol.shadow.normalBias = 0.03; luzSol.shadow.radius = 4;
   cena.add(luzSol, luzSol.target);
@@ -565,24 +567,114 @@
     luzContra.position.set(a.x - 10, 8, a.z - 12); luzContra.target.position.copy(a);
     mesa.position.x = a.x; mesa.position.z = a.z;
   }
+  // ---------- modo lindo: brilho em volta das luzes (bloom) e reflexo nas peças ----------
+  const BRILHO = (function () {
+    const vs = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+    const shader = (uniforms, fs, extra) => new T.ShaderMaterial(Object.assign({ uniforms, vertexShader: vs, fragmentShader: fs, depthTest: false, depthWrite: false, toneMapped: false }, extra));
+    // só o que passa do limite brilha
+    const matClaro = shader({ tex: { value: null }, limiar: { value: 1.35 } },
+      'uniform sampler2D tex; uniform float limiar; varying vec2 vUv; void main() { vec3 c = texture2D(tex, vUv).rgb; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(limiar, limiar + 0.8, l), 1.0); }');
+    const matBorrao = shader({ tex: { value: null }, dir: { value: new T.Vector2() } },
+      'uniform sampler2D tex; uniform vec2 dir; varying vec2 vUv; void main() { vec3 s = texture2D(tex, vUv).rgb * 0.227027;' +
+      ' s += (texture2D(tex, vUv + dir * 1.3846).rgb + texture2D(tex, vUv - dir * 1.3846).rgb) * 0.3162162;' +
+      ' s += (texture2D(tex, vUv + dir * 3.2308).rgb + texture2D(tex, vUv - dir * 3.2308).rgb) * 0.0702703; gl_FragColor = vec4(s, 1.0); }');
+    const matJuntar = shader({ t0: { value: null }, t1: { value: null }, t2: { value: null }, forca: { value: 0.7 } },
+      'uniform sampler2D t0; uniform sampler2D t1; uniform sampler2D t2; uniform float forca; varying vec2 vUv; void main() {' +
+      ' vec3 b = texture2D(t0, vUv).rgb * 0.6 + texture2D(t1, vUv).rgb * 0.8 + texture2D(t2, vUv).rgb * 1.0;' +
+      ' gl_FragColor = vec4(1.0 - exp(-b * forca), 1.0);\n#include <colorspace_fragment>\n}',
+      { transparent: true, blending: T.AdditiveBlending });
+    const quad = new T.Mesh(new T.PlaneGeometry(2, 2), matClaro);
+    quad.frustumCulled = false;
+    const cenaQ = new T.Scene(), camQ = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    cenaQ.add(quad);
+    const alvo = (w, h) => new T.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), { type: T.HalfFloatType, depthBuffer: false });
+    let rtCena = null, niveis = [];
+    function passo(mat, de, para) {
+      quad.material = mat;
+      if (mat === matBorrao || mat === matClaro) mat.uniforms.tex.value = de.texture;
+      render.setRenderTarget(para);
+      render.render(cenaQ, camQ);
+    }
+    function liberar() {
+      if (rtCena) rtCena.dispose();
+      niveis.forEach(n => { n.a.dispose(); n.b.dispose(); });
+      rtCena = null; niveis = [];
+    }
+    function tamanho() {
+      liberar();
+      const v = render.getDrawingBufferSize(new T.Vector2());
+      const w = Math.round(v.x / 2), h = Math.round(v.y / 2);
+      rtCena = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType });
+      for (let i = 0; i < 3; i++) { const d = 2 ** i; niveis.push({ a: alvo(w / d | 0, h / d | 0), b: alvo(w / d | 0, h / d | 0) }); }
+    }
+    function desenhar() {
+      if (!rtCena) tamanho();
+      // a sombra é calculada uma vez só por quadro
+      render.shadowMap.needsUpdate = true;
+      render.setRenderTarget(rtCena);
+      render.render(cena, cam);
+      render.shadowMap.autoUpdate = false;
+      let de = rtCena;
+      niveis.forEach((n, i) => {
+        matBorrao.uniforms.dir.value.set(0, 0);
+        passo(i === 0 ? matClaro : matBorrao, de, n.a); // nível 0 separa o que brilha; os outros só diminuem
+        matBorrao.uniforms.dir.value.set(1 / n.a.width, 0); passo(matBorrao, n.a, n.b);
+        matBorrao.uniforms.dir.value.set(0, 1 / n.a.height); passo(matBorrao, n.b, n.a);
+        de = n.a;
+      });
+      render.setRenderTarget(null);
+      render.render(cena, cam);
+      render.shadowMap.autoUpdate = true;
+      matJuntar.uniforms.t0.value = niveis[0].a.texture;
+      matJuntar.uniforms.t1.value = niveis[1].a.texture;
+      matJuntar.uniforms.t2.value = niveis[2].a.texture;
+      quad.material = matJuntar;
+      const auto = render.autoClear;
+      render.autoClear = false;
+      render.render(cenaQ, camQ);
+      render.autoClear = auto;
+    }
+    return { desenhar, liberar, matClaro, matJuntar };
+  })();
+  // reflexo suave de um estúdio de mentira nas peças (só no modo lindo)
+  const envPecas = (function () {
+    const c = new T.Scene();
+    c.add(new T.Mesh(new T.SphereGeometry(10, 32, 16), new T.MeshBasicMaterial({ side: T.BackSide, map: texCanvas(4, 128, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, '#c8d4ff'); gr.addColorStop(0.45, '#40486a'); gr.addColorStop(0.55, '#1a1a2a'); gr.addColorStop(1, '#08080f');
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    }) })));
+    for (const [x, y, z, s, cor] of [[6, 6, 4, 4, 0xffffff], [-7, 4, -3, 3, 0xbfd0ff], [0, 8, -6, 5, 0xfff0e0]]) {
+      const m = new T.Mesh(new T.PlaneGeometry(s, s), new T.MeshBasicMaterial({ color: cor, side: T.DoubleSide }));
+      m.position.set(x, y, z); m.lookAt(0, 0, 0); c.add(m);
+    }
+    const pm = new T.PMREMGenerator(render), tex = pm.fromScene(c, 0.02).texture;
+    pm.dispose();
+    return tex;
+  })();
   function redimensionar() {
     render.setSize(window.innerWidth, window.innerHeight, false);
     cam.aspect = window.innerWidth / window.innerHeight;
     cam.updateProjectionMatrix();
+    BRILHO.liberar();
   }
   window.addEventListener('resize', redimensionar);
   redimensionar();
-  document.body.classList.toggle('leve', leve);
-  function aplicarLeve() {
+  function aplicarGraficos() {
+    leve = graf === 'leve';
+    const lindo = graf === 'lindo';
     document.body.classList.toggle('leve', leve);
     render.shadowMap.enabled = !leve;
     luzSol.castShadow = !leve;
+    luzSol.shadow.mapSize.setScalar(lindo ? 4096 : 2048);
     if (luzSol.shadow.map) { luzSol.shadow.map.dispose(); luzSol.shadow.map = null; }
     FUNDO.leve(leve);
-    // os materiais precisam ser refeitos para trocar o tipo de sombra
+    MAT.corpo.forEach(m => { m.envMap = lindo ? envPecas : null; m.envMapIntensity = 0.45; });
+    // os materiais precisam ser refeitos para trocar sombra e reflexo
     cena.traverse(o => { if (o.material) o.material.needsUpdate = true; });
     redimensionar();
   }
+  aplicarGraficos();
 
   // ---------- marcadores de destino ----------
   const grupoMarc = new T.Group();
@@ -2000,11 +2092,11 @@
     rotuloSom(); som('sel');
   });
   rotuloSom();
-  const rotuloLeve = () => { $('#bLeve').textContent = leve ? 'Gráficos: leve' : 'Gráficos: normal'; };
+  const rotuloLeve = () => { $('#bLeve').textContent = 'Gráficos: ' + graf; };
   $('#bLeve').addEventListener('click', () => {
-    leve = !leve;
-    try { localStorage.setItem('hexastra.leve', leve ? '1' : '0'); } catch (err) { /* sem armazenamento */ }
-    aplicarLeve(); rotuloLeve(); som('sel');
+    graf = GRAFICOS[(GRAFICOS.indexOf(graf) + 1) % GRAFICOS.length];
+    try { localStorage.setItem('hexastra.graficos', graf); } catch (err) { /* sem armazenamento */ }
+    aplicarGraficos(); rotuloLeve(); som('sel');
   });
   rotuloLeve();
   // troca de cenário com a tela escurecendo rapidinho (sem corte seco)
@@ -3933,7 +4025,6 @@
   let ultimo = null, tempo = 0;
   function quadro(agora) {
     requestAnimationFrame(quadro);
-    if (leve && ultimo !== null && agora - ultimo < 30) return;
     // dt nunca negativo: o relógio do 1º quadro pode vir antes do carregamento
     const dt = ultimo === null ? 0 : limitar((agora - ultimo) / 1000, 0, 0.05);
     ultimo = agora; tempo += dt;
@@ -3952,7 +4043,7 @@
     atualizarPre(tempo, dt);
     atualizarDicas(tempo, dt);
     andarRelogio(agora);
-    render.render(cena, cam);
+    if (graf === 'lindo') BRILHO.desenhar(); else render.render(cena, cam);
   }
 
   // ninho de enfeite atrás do menu

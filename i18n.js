@@ -50,6 +50,8 @@
     'Trocar o cenário': 'Change the scenery',
     'Gráficos: leve': 'Graphics: light',
     'Gráficos: normal': 'Graphics: normal',
+    'Gráficos: lindo': 'Graphics: beautiful',
+    'Gráficos: leve (celular), normal ou lindo (PC)': 'Graphics: light (phone), normal or beautiful (PC)',
     'Modo leve: trava menos no celular': 'Light mode: less lag on phones',
     'Cenário': 'Scenery',
     'Novo jogo': 'New game',
