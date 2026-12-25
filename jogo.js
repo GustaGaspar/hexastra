@@ -1024,11 +1024,12 @@
     levantar(b, true); mostrarMarcadores(); atualizarHUD(); som('sel');
   }
   // escolha entre jogadas que começam na mesma casa
-  function mostrarEscolha(ops) {
+  function mostrarEscolha(ops, titulo, semCancelar) {
     let el = $('#escolha');
     if (!el) { el = document.createElement('div'); el.id = 'escolha'; el.className = 'vidro'; document.body.appendChild(el); }
     el.textContent = '';
-    for (const o of ops.concat([{ txt: 'Cancelar', f: limparSelecao, sec: true }])) {
+    if (titulo) { const p = document.createElement('p'); p.textContent = titulo; el.appendChild(p); }
+    for (const o of semCancelar ? ops : ops.concat([{ txt: 'Cancelar', f: limparSelecao, sec: true }])) {
       const b = document.createElement('button');
       b.textContent = o.txt; if (o.sec) b.className = 'sec';
       b.addEventListener('click', () => { fecharEscolha(); som('sel'); o.f(); });
@@ -1368,6 +1369,10 @@
     }
     $('#bDesfazer').disabled = !humano || !historico.length || online();
     $('#bDesfazer').classList.toggle('oculto-b', online() || treino());
+    const pode = podeDesistir();
+    $('#bDesistir').classList.toggle('oculto-b', !pode);
+    $('#bEmpate').classList.toggle('oculto-b', !pode || cfg.modo === 'cpu');
+    $('#bEmpate').disabled = !!(online() && EMP && EMP.pedi === estado.jogada);
     iconesEscolha();
     $('#confirmar').classList.toggle('escondido', !pendente);
     atualizarCartao();
@@ -1793,6 +1798,64 @@
     await Promise.all(ondas);
   }
 
+  // ----- desistir e combinar empate (só partidas de 2 jogadores) -----
+  var EMP = { pedi: -1 };
+  function podeDesistir() {
+    if (!jogoAtivo || estado.fim !== null || treino() || nAssentos() !== 2) return false;
+    if (cfg.modo === 'online') return !ON.espectador && cfg.lado >= 0;
+    return cfg.modo === 'cpu' || cfg.modo === '2p';
+  }
+  // termina a partida na hora (para os loops de jogada pendentes)
+  function terminarCom(fim, txt) {
+    if (!jogoAtivo || estado.fim !== null) return;
+    partida++;
+    estado.fim = fim;
+    if (fim === R.EMPATE) motivoEmpate = txt;
+    fecharEscolha();
+    encerrar().then(() => { if (fim !== R.EMPATE) $('#fimTexto').textContent = txt; });
+  }
+  function desistir() {
+    if (!podeDesistir()) return;
+    const lado = cfg.modo === '2p' ? R.assento(estado) : cfg.lado;
+    mostrarEscolha([{ txt: 'Sim, desistir', f: () => {
+      if (!podeDesistir()) return;
+      if (online()) {
+        // partida rápida: grava a derrota antes (o adversário vê e ganha na hora)
+        if (cfg.rapida) acertarDuelo(cfg.canal, 'desisto');
+        enviar({ t: 'desiste', s: lado });
+      }
+      terminarCom(1 - lado, cfg.modo === '2p' ? nomeAssento(lado) + ' desistiu.' : 'Você desistiu.');
+    } }], cfg.modo === '2p' ? nomeAssento(lado) + ' quer desistir?' : 'Desistir desta partida? Conta como derrota.');
+  }
+  function pedirEmpate() {
+    if (!podeDesistir()) return;
+    if (cfg.modo === '2p') { mostrarEscolha([{ txt: 'Sim, empate', f: () => terminarCom(R.EMPATE, 'Empate combinado pelos dois.') }], 'Os dois jogadores aceitam o empate?'); return; }
+    if (EMP.pedi === estado.jogada) return;
+    EMP.pedi = estado.jogada;
+    enviar({ t: 'empatePede', s: cfg.lado, j: estado.jogada });
+    avisar('Empate sugerido. Esperando o adversário responder…');
+    atualizarHUD();
+  }
+  function empatePedido(msg) {
+    if (ON.espectador || !podeDesistir()) return;
+    som('vez');
+    mostrarEscolha([
+      { txt: 'Aceitar empate', f: () => {
+        if (!podeDesistir() || estado.jogada !== msg.j) { avisar('A mesa mudou: o pedido de empate não vale mais.'); return; }
+        enviar({ t: 'empateSim', j: msg.j });
+        terminarCom(R.EMPATE, 'Empate combinado pelos dois.');
+      } },
+      { txt: 'Recusar', sec: true, f: () => enviar({ t: 'empateNao' }) }
+    ], nomeAssento(msg.s) + ' sugeriu empate.', true);
+  }
+  // voltou para a partida ou começou a assistir: alguém já tinha desistido ou combinado empate
+  function fimCombinado(msgs) {
+    for (const m of msgs) {
+      if (m.t === 'desiste' && typeof m.s === 'number') return terminarCom(1 - m.s, nomeAssento(m.s) + ' desistiu.');
+      if (m.t === 'empateSim') return terminarCom(R.EMPATE, 'Empate combinado pelos dois.');
+    }
+  }
+
   let fimDe = -1;
   async function encerrar() {
     // online: o fim pode chegar por dois caminhos (jogada e abandono); só vale o primeiro
@@ -1858,6 +1921,7 @@
   function iniciar(refazer, hora) {
     sairTreino();
     partida++;
+    if (EMP) EMP.pedi = -1;
     estado = R.novoEstado(cfg.jogo, cfg.lados, cfg.pecas);
     montarMaos();
     zerarRelogios();
@@ -2048,6 +2112,8 @@
   });
   $('#bVoltarSala').addEventListener('click', () => { som('sel'); if (ON.host) voltarSala(); else pedirSala(); });
   $('#bDesfazer').addEventListener('click', desfazerJogada);
+  $('#bDesistir').addEventListener('click', () => { som('sel'); desistir(); });
+  $('#bEmpate').addEventListener('click', () => { som('sel'); pedirEmpate(); });
   $('#bDeNovo').addEventListener('click', () => {
     if (!online()) { iniciar(); return; }
     // partida rápida: cada partida é contra um adversário novo
@@ -3053,6 +3119,7 @@
     ON.hostId = inicio.de; ON.tempo = inicio.tempo || 0;
     cfg = { jogo: inicio.jogo || 'duelo', lados: inicio.lados || 2, modo: 'online', nivel: 'normal', lado: -1, pecas: inicio.pecas || 'todas', tempo: inicio.tempo || 0 };
     iniciar(acoes, horaChave(msgs[ini].chave));
+    fimCombinado(msgs.slice(ini + 1));
     refazerChat(msgs);
     ouvirMsgs(ultima);
     avisar('Você está assistindo. Os jogadores não veem você.');
@@ -3692,6 +3759,10 @@
         entrarSala(msg.codigo, '', true);
       }
     }
+    else if (msg.t === 'desiste' && typeof msg.s === 'number') terminarCom(1 - msg.s, (msg.s === cfg.lado ? 'Você' : nomeAssento(msg.s)) + ' desistiu.');
+    else if (msg.t === 'empatePede' && typeof msg.s === 'number') empatePedido(msg);
+    else if (msg.t === 'empateSim') { if (ON.espectador || (EMP.pedi === msg.j && estado.jogada === msg.j)) terminarCom(R.EMPATE, 'Empate combinado pelos dois.'); }
+    else if (msg.t === 'empateNao') { if (EMP.pedi === estado.jogada) avisar('O adversário recusou o empate.'); }
     else if (msg.t === 'saiu') {
       if (REV.feito) return;
       avisar(nomeAssento(msg.s) + ' saiu da partida.');
@@ -3877,6 +3948,7 @@
     // votos do fim que já estavam no canal (se o meu está lá, esta partida já foi contada)
     for (const m of msgs.slice(ini + 1)) if (m.t === 'fim' && typeof m.s === 'number') { CONF.votos[m.s] = { f: m.f, h: m.h }; if (m.de === ON.id) CONF.contado = true; }
     if (cfg.rapida) vigiarDuelo();
+    fimCombinado(msgs.slice(ini + 1));
     refazerChat(msgs);
     msgs.forEach(m => { if (m.t === 'conta') anotarConta(m); });
     ouvirMsgs(ultima);
