@@ -3032,12 +3032,12 @@
     }
   }
   // entra no canal só para ler: refaz as jogadas e acompanha as novas
-  async function assistir(codigo) {
+  async function assistir(codigo, senha, daSala) {
     sairFila(); sairOnline();
     const sessao = ON.sessao;
     statusOnline('Abrindo a partida…');
     let canal, snap;
-    try { await abrirBanco(); canal = await canalDe(codigo, ''); snap = await db.ref('partidas/' + canal + '/msgs').orderByKey().once('value'); }
+    try { await abrirBanco(); canal = await canalDe(codigo, senha || ''); snap = await db.ref('partidas/' + canal + '/msgs').orderByKey().once('value'); }
     catch (err) { if (sessao === ON.sessao) statusOnline('Não deu para abrir a partida. Confira a internet.'); return; }
     if (sessao !== ON.sessao) return;
     const msgs = [];
@@ -3045,7 +3045,7 @@
     snap.forEach(s => { ultima = s.key; try { const m = JSON.parse(s.val().m); if (m) { m.chave = s.key; msgs.push(m); } } catch (err) { /* mensagem estragada */ } });
     let ini = -1, sala = -1;
     msgs.forEach((m, i) => { if (m.t === 'inicio' || m.t === 'novo') ini = i; if (m.t === 'lobby') sala = i; });
-    if (ini < 0 || sala > ini) { statusOnline('Essa partida já acabou.'); return; }
+    if (ini < 0 || sala > ini) { abrir('#mInicio'); statusOnline(daSala ? 'Essa sala está cheia. Quando a partida começar, dá para entrar como espectador.' : 'Essa partida já acabou.'); return; }
     const inicio = baseDaPartida(msgs, ini);
     const acoes = msgs.slice(ini + 1).filter(m => m.t === 'acao' && m.a).map(m => ({ a: m.a, t: horaChave(m.chave) }));
     ON.ref = db.ref('partidas/' + canal); ON.canal = canal; ON.codigo = codigo; ON.lado = -1; ON.id = 'v' + Math.random().toString(36).slice(2, 9);
@@ -3665,6 +3665,8 @@
         ligarPresenca();
         comecarPartida(msg.jogo || 'duelo', msg.lados || 2, msg.ids, msg.pecas, msg.nomes, hora);
       } else if (msg.t === 'inicio' || (msg.t === 'ocupada' && msg.id === ON.id)) {
+        // sala cheia ou partida já começou: entra como espectador
+        if (!ON.rapida) { assistir(ON.codigo, ON.senhaEntrada); return; }
         sairOnline();
         abrir('#mInicio');
         statusOnline('Essa sala já está cheia ou a partida já começou.');
@@ -3790,7 +3792,7 @@
         else statusOnline(sala ? 'Essa sala não está respondendo. Tente de novo daqui a pouco.' : 'Sala não encontrada: ela fechou ou a partida já começou.');
         return;
       }
-      ON.ref = ref; ON.lado = -1; ON.canal = canal; ON.codigo = codigo; ON.host = false; ON.vistos = 0; ON.rapida = !!rap;
+      ON.ref = ref; ON.lado = -1; ON.canal = canal; ON.codigo = codigo; ON.senhaEntrada = senha || ''; ON.host = false; ON.vistos = 0; ON.rapida = !!rap;
       ON.id = Math.random().toString(36).slice(2, 10);
       const esp = ref.child('espera/' + ON.id);
       esp.onDisconnect().remove();
